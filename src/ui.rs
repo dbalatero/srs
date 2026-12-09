@@ -265,6 +265,7 @@ impl App<'_> {
                         &self.draft.value,
                     )?;
                     self.refresh()?;
+                    self.draft.operator = None;
                     self.feedback.clear();
                 }
                 Err(msg) => self.feedback = msg,
@@ -280,6 +281,21 @@ impl App<'_> {
         let ctrl = k.modifiers.contains(M::CONTROL);
         if k.code != K::Char('k') || !k.modifiers.is_empty() {
             self.draft.last_j = None;
+        }
+        if self.draft.operator.is_some() {
+            if k.code == K::Esc {
+                self.draft.operator = None;
+                return Ok(true);
+            }
+            if ctrl
+                || k.modifiers.contains(M::ALT)
+                || !matches!(
+                    k.code,
+                    K::Char(_) | K::Left | K::Right | K::Up | K::Down | K::Home | K::End
+                )
+            {
+                self.draft.operator = None;
+            }
         }
         if ctrl && k.code == K::Char('c') {
             return Ok(false);
@@ -503,6 +519,7 @@ fn session(courses: &[Course], store: &Store, demo: bool) -> Res<()> {
                     }
                 }
                 Event::Paste(text) if app.screen == Screen::Study && !app.current().pending => {
+                    app.draft.operator = None;
                     app.draft.last_j = None;
                     app.draft.normal = false;
                     app.draft.insert(&text);

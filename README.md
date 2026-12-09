@@ -12,7 +12,7 @@ From this checkout, run `cargo run --release --locked`. You'll need a Rust 2024 
 
 Use the arrow keys and Enter to open a course and an unlocked lesson. Type an expression for a prediction or edit the starter for a repair. Run with **Ctrl-R**. An equivalent expression counts, so you can answer with `(1 + 2, false)` when the result is `(3, false)`. Use **Ctrl-P** to predict a compilation error. **Ctrl-G** reveals the author’s answer. Ctrl-U and Ctrl-D scroll through the lesson and feedback.
 
-The answer box starts in Insert mode. Type **jk** within 400 ms to enter Normal mode. Move with **h/j/k/l**, **w/b**, and **0/$**. Use **x** to delete a character and **i/a/A** to resume typing. Paste inserts literal text, including `jk`.
+The answer box starts in Insert mode. Type **jk** within 400 ms to enter Normal mode. Move with **h/j/k/l**, **w/b**, and **0/$**. Use **x** to delete a character and **i/a/A** to resume typing. Combine **d** (delete) or **c** (change) with a motion: **dw** deletes forward a word, **db** deletes back to a word start, and **cw** replaces the rest of the current word. **dd** deletes a line and **cc** replaces a line. A change leaves you in Insert mode. Esc cancels a pending operator. Paste inserts literal text, including `jk`.
 
 **Ctrl-E** opens the current draft in `$EDITOR` (`vi` by default). The prompt and example appear as comments. Keep the answer marker, edit below it, then save and exit to submit. Esc cancels an active run or returns to the course. Ctrl-C exits.
 

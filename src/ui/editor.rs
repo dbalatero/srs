@@ -52,11 +52,26 @@ fn answer(contents: &str) -> io::Result<String> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Operator {
+    Change,
+    Delete,
+}
+impl Operator {
+    pub fn key(self) -> char {
+        match self {
+            Self::Change => 'c',
+            Self::Delete => 'd',
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Buffer {
     pub value: String,
     pub pos: usize,
     pub normal: bool,
+    pub operator: Option<Operator>,
     pub last_j: Option<std::time::Instant>,
 }
 impl Buffer {
@@ -140,9 +155,133 @@ impl Buffer {
         }
     }
 
+    fn line_operator(&mut self, operator: Operator, motion: char) -> bool {
+        let original = self.pos;
+        self.home();
+        let mut start = self.pos;
+        self.end();
+        let mut end = self.pos;
+        match motion {
+            'j' if end < self.value.len() => {
+                self.right();
+                self.end();
+                end = self.pos;
+            }
+            'k' if start > 0 => {
+                self.pos = start - 1;
+                self.home();
+                start = self.pos;
+            }
+            'j' | 'k' => {
+                self.pos = original;
+                return false;
+            }
+            _ => {}
+        }
+        self.apply_lines(operator, start, end)
+    }
+
+    fn apply_lines(&mut self, operator: Operator, mut start: usize, mut end: usize) -> bool {
+        // A change keeps the first line’s indentation; a deletion removes the entire line.
+        if operator == Operator::Change {
+            start += self.value[start..end]
+                .bytes()
+                .take_while(|&b| b == b' ' || b == b'\t')
+                .count();
+        } else {
+            if end < self.value.len() {
+                end += 1;
+            } else {
+                start = start.saturating_sub(1);
+            }
+        }
+        self.value.drain(start..end);
+        self.pos = start;
+        if operator == Operator::Change {
+            self.normal = false;
+        } else {
+            self.home();
+            while matches!(self.char_here(), Some(' ' | '\t')) {
+                self.right();
+            }
+            self.clamp_normal();
+        }
+        start != end
+    }
+
+    fn apply_operator(&mut self, operator: Operator, motion: char) -> bool {
+        if motion == operator.key() || matches!(motion, 'j' | 'k') {
+            return self.line_operator(operator, motion);
+        }
+        let origin = self.pos;
+        match motion {
+            '0' => self.home(),
+            '$' => self.end(),
+            'h' => {
+                if !self.value[..origin].ends_with('\n') {
+                    self.left();
+                }
+            }
+            'l' if self.char_here().is_some_and(|c| c != '\n') => self.right(),
+            'b' => {
+                if origin == 0 {
+                    return false;
+                }
+                self.word_back();
+                // An exclusive backward motion from column zero ends on the previous line.
+                if self.value[..origin].ends_with('\n') {
+                    let target = self.pos;
+                    self.home();
+                    if self.value[self.pos..target].trim().is_empty() {
+                        return self.apply_lines(operator, self.pos, origin - 1);
+                    }
+                    self.pos = target;
+                    self.value.drain(target..origin - 1);
+                    self.normal = operator == Operator::Delete;
+                    self.clamp_normal();
+                    return target != origin - 1;
+                }
+            }
+            'w' if self.char_here() == Some('\n') => {
+                return self.line_operator(operator, operator.key());
+            }
+            // cw ends just after the current word, leaving its following whitespace.
+            'w' if operator == Operator::Change
+                && self.char_here().is_some_and(|c| !c.is_whitespace()) =>
+            {
+                let class = self.char_here().map(Self::word_class);
+                while self.char_here().map(Self::word_class) == class {
+                    self.right();
+                }
+            }
+            'w' => {
+                self.word_forward();
+                // On a nonempty line the last operated word excludes the newline.
+                if let Some(len) = self.value[origin..self.pos].find('\n')
+                    && len > 0
+                {
+                    self.pos = origin + len;
+                }
+            }
+            _ => return false,
+        }
+        let start = origin.min(self.pos);
+        let end = origin.max(self.pos);
+        self.value.drain(start..end);
+        self.pos = start;
+        self.normal = operator == Operator::Delete;
+        self.clamp_normal();
+        start != end
+    }
+
     /// Returns true when the draft text changed.
     pub fn normal_key(&mut self, key: char) -> bool {
+        if let Some(operator) = self.operator.take() {
+            return self.apply_operator(operator, key);
+        }
         match key {
+            'c' => self.operator = Some(Operator::Change),
+            'd' => self.operator = Some(Operator::Delete),
             'h' if !self.value[..self.pos].ends_with('\n') => self.left(),
             'l' if self.char_here().is_some_and(|c| c != '\n') => self.right(),
             'j' | 'k' => self.vertical(key == 'j'),
@@ -272,6 +411,61 @@ mod tests {
         assert!(b.normal_key('x'));
         assert_eq!(b.value, "cat::名\nb");
     }
+    #[test]
+    fn operators_edit_words_lines_and_unicode_scalars() {
+        // A pipe marks the cursor before and after the two-key operation.
+        for (keys, before, after) in [
+            ("cc", "left\n  na|me\nright", "left\n  |\nright"),
+            ("dd", "left\n  na|me\nright", "left\n|right"),
+            ("dd", "left\n|名", "|left"),
+            ("dd", "|名", "|"),
+            ("dw", "|αβ  cat", "|cat"),
+            ("dw", "let |αβ\n  cat", "let| \n  cat"),
+            ("dw", "|\n  cat", "  |cat"),
+            ("cw", "|αβ  cat", "|  cat"),
+            ("cw", "foo|::bar", "foo|bar"),
+            ("cw", "foo|  bar", "foo|bar"),
+            ("cw", "|\nnext", "|\nnext"),
+            ("db", "foo αβ|xy", "foo |xy"),
+            ("db", "foo αβ\n|xy", "foo| \nxy"),
+            ("cb", "foo αβ|xy", "foo |xy"),
+            ("d0", "foo|xy", "|xy"),
+            ("c0", "foo|xy", "|xy"),
+            ("d$", "α|xy\nz", "|α\nz"),
+            ("c$", "α|xy\nz", "α|\nz"),
+            ("dh", "α|β", "|β"),
+            ("ch", "α|β", "|β"),
+            ("dl", "α|β", "|α"),
+            ("cl", "α|β", "α|"),
+            ("dj", "a\n|b\nc\nd", "a\n|d"),
+            ("ck", "a\n  b\n|c\nd", "a\n  |\nd"),
+        ] {
+            let mut b = Buffer::new(before.replace('|', ""));
+            b.normal = true;
+            b.pos = before.find('|').unwrap();
+            let mut chars = keys.chars();
+            assert!(!b.normal_key(chars.next().unwrap()));
+            assert!(b.operator.is_some());
+            b.normal_key(chars.next().unwrap());
+            assert!(b.operator.is_none());
+            assert_eq!(b.normal, keys.starts_with('d'), "{keys} mode");
+            b.value.insert(b.pos, '|');
+            assert_eq!(b.value, after, "{keys} on {before}");
+        }
+    }
+
+    #[test]
+    fn incomplete_or_invalid_operator_keeps_the_draft() {
+        let mut b = Buffer::new("stay".into());
+        b.normal = true;
+        b.pos = 0;
+        for key in ['d', 'z', 'c', 'k'] {
+            assert!(!b.normal_key(key));
+        }
+        assert_eq!(b.value, "stay");
+        assert!(b.normal && b.operator.is_none());
+    }
+
     #[test]
     fn external_buffer_preserves_comments_and_unicode() {
         assert_eq!(

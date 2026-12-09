@@ -326,7 +326,12 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         );
         return;
     }
-    let block = panel(if app.job.is_some() {
+    let block = panel(if let Some(op) = app.draft.operator {
+        match op {
+            super::editor::Operator::Change => "Your answer · NORMAL · c… change · Esc cancel",
+            super::editor::Operator::Delete => "Your answer · NORMAL · d… delete · Esc cancel",
+        }
+    } else if app.job.is_some() {
         "Running…"
     } else if app.draft.normal {
         "Your answer · NORMAL · i insert"
