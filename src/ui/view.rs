@@ -125,7 +125,10 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
     if pause {
         header.push(Line::styled("Two lessons started today. Take a break or revisit a lesson. New lessons open tomorrow.",Style::default().fg(Color::LightGreen)));
     }
-    f.render_widget(Paragraph::new(header).wrap(Wrap { trim: true }), regions[0]);
+    f.render_widget(
+        Paragraph::new(header).wrap(Wrap { trim: false }),
+        regions[0],
+    );
     match app.screen {
         Screen::Catalog | Screen::Outline => {
             let catalog = app.screen == Screen::Catalog;
