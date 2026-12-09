@@ -365,9 +365,9 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         return;
     }
     let (mode, background) = if app.draft.normal {
-        ("[NORMAL]", mocha::BLUE)
+        (" NORMAL ", mocha::BLUE)
     } else {
-        ("[INSERT]", mocha::GREEN)
+        (" INSERT ", mocha::GREEN)
     };
     let hint = match app.draft.operator {
         Some(super::editor::Operator::Change) => "c… change · Esc cancel",
@@ -376,8 +376,7 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         None if app.draft.normal => "i insert",
         None => "jk normal",
     };
-    let block = bordered_panel().title(Line::from(vec![
-        Span::styled(" Your answer ", strong(DIM)),
+    let block = panel("Your answer").title_bottom(Line::from(vec![
         Span::styled(mode, strong(mocha::BASE).bg(background)),
         Span::styled(format!(" {hint} "), strong(DIM)),
     ]));

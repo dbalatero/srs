@@ -18,6 +18,6 @@
 - Pair demo predictions with repairs that reuse the same concept. The functions demo moves from evaluating a tuple comparison to declaring the input and output types of that comparison.
 - Compose inline change and delete commands with the supported motions. Repeating an operator acts on a whole line; changing opens Insert mode at the replacement site.
 - Use Catppuccin Mocha truecolor syntax highlighting for course code and the inline editor.
-- Show the Vim mode as a square bracketed badge in the answer header, with Mocha Blue for Normal and Green for Insert.
+- Show the Vim mode as a rectangular color fill behind the plain mode name on the answer box’s bottom border. Use Mocha Blue for Normal and Green for Insert, with the key hint alongside.
 - Bottom-align short study questions above the answer box. Longer questions fill the panel and scroll from the active step.
 - In interactive lessons, render preceding questions and their answers in muted Mocha gray so the current question has visual priority.
