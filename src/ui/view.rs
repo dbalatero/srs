@@ -15,11 +15,13 @@ fn strong(c: Color) -> Style {
 fn label(s: impl Into<String>) -> Line<'static> {
     Line::styled(s.into(), strong(ACCENT))
 }
-fn panel(title: impl Into<String>) -> Block<'static> {
+fn bordered_panel() -> Block<'static> {
     Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::DarkGray))
-        .title(Span::styled(format!(" {} ", title.into()), strong(DIM)))
+}
+fn panel(title: impl Into<String>) -> Block<'static> {
+    bordered_panel().title(Span::styled(format!(" {} ", title.into()), strong(DIM)))
 }
 // Catppuccin Mocha · https://catppuccin.com/palette/
 mod mocha {
@@ -28,6 +30,7 @@ mod mocha {
     pub(super) const GREEN: Color = Color::Rgb(166, 227, 161);
     pub(super) const PEACH: Color = Color::Rgb(250, 179, 135);
     pub(super) const YELLOW: Color = Color::Rgb(249, 226, 175);
+    pub(super) const BASE: Color = Color::Rgb(30, 30, 46);
     pub(super) const BLUE: Color = Color::Rgb(137, 180, 250);
     pub(super) const SKY: Color = Color::Rgb(137, 220, 235);
     pub(super) const TEXT: Color = Color::Rgb(205, 214, 244);
@@ -348,18 +351,23 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         );
         return;
     }
-    let block = panel(if let Some(op) = app.draft.operator {
-        match op {
-            super::editor::Operator::Change => "Your answer · NORMAL · c… change · Esc cancel",
-            super::editor::Operator::Delete => "Your answer · NORMAL · d… delete · Esc cancel",
-        }
-    } else if app.job.is_some() {
-        "Running…"
-    } else if app.draft.normal {
-        "Your answer · NORMAL · i insert"
+    let (mode, background) = if app.draft.normal {
+        ("[NORMAL]", mocha::BLUE)
     } else {
-        "Your answer · INSERT · jk normal"
-    });
+        ("[INSERT]", mocha::GREEN)
+    };
+    let hint = match app.draft.operator {
+        Some(super::editor::Operator::Change) => "c… change · Esc cancel",
+        Some(super::editor::Operator::Delete) => "d… delete · Esc cancel",
+        None if app.job.is_some() => "Running…",
+        None if app.draft.normal => "i insert",
+        None => "jk normal",
+    };
+    let block = bordered_panel().title(Line::from(vec![
+        Span::styled(" Your answer ", strong(DIM)),
+        Span::styled(mode, strong(mocha::BASE).bg(background)),
+        Span::styled(format!(" {hint} "), strong(DIM)),
+    ]));
     let input = block.inner(regions[1]);
     let before = &app.draft.value[..app.draft.pos];
     let row = before
