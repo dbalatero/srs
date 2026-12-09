@@ -97,6 +97,7 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
     let area = f.area();
     let pause =
         matches!(app.screen, Screen::Catalog | Screen::Outline) && app.starts_remaining == 0;
+    let help = help_lines(app, area.width.max(1) as usize);
     let regions = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -108,7 +109,8 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
                 2
             }),
             Constraint::Min(1),
-            Constraint::Length(if area.width < 95 { 3 } else { 2 }),
+            Constraint::Length(1),
+            Constraint::Length(help.len() as u16),
         ])
         .split(area);
     let title = match app.screen {
@@ -124,7 +126,7 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
         header.push(Line::styled("Two lessons started today. Take a break or revisit a lesson. New lessons open tomorrow.",Style::default().fg(Color::LightGreen)));
     }
     f.render_widget(Paragraph::new(header).wrap(Wrap { trim: true }), regions[0]);
-    let keys = match app.screen {
+    match app.screen {
         Screen::Catalog | Screen::Outline => {
             let catalog = app.screen == Screen::Catalog;
             let mut items = Vec::new();
@@ -192,27 +194,49 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
                 regions[1],
                 &mut state,
             );
-            "↑/↓ select   Enter open   Esc back   Ctrl-C quit"
         }
-        Screen::Study | Screen::Read => {
-            study(f, app, regions[1]);
-            if app.screen == Screen::Read {
-                "Ctrl-U/D scroll   Esc back"
-            } else if app.current().pending {
-                "Enter continue   T review tomorrow   Ctrl-U/D scroll   Esc back"
-            } else if !app.can_predict_error() {
-                "Ctrl-R run   Ctrl-E editor   Ctrl-G reveal   Ctrl-U/D scroll   Esc back/cancel   Ctrl-C quit"
-            } else {
-                "Ctrl-R run   Ctrl-E editor   Ctrl-G reveal   Ctrl-P doesn’t compile   Ctrl-U/D scroll   Esc back/cancel   Ctrl-C quit"
-            }
-        }
-    };
+        Screen::Study | Screen::Read => study(f, app, regions[1]),
+    }
     f.render_widget(
-        Paragraph::new(keys)
-            .wrap(Wrap { trim: true })
-            .style(Style::default().fg(DIM)),
-        regions[2],
+        Paragraph::new(help).style(Style::default().fg(DIM)),
+        regions[3],
     );
+}
+
+fn help_lines(app: &App<'_>, width: usize) -> Vec<Line<'static>> {
+    let mut shortcuts = Vec::new();
+    match app.screen {
+        Screen::Catalog | Screen::Outline => {
+            shortcuts.extend(["↑/↓ select", "Enter open", "Esc back", "Ctrl-C quit"])
+        }
+        Screen::Read => shortcuts.extend(["Ctrl-U/D scroll", "Esc back"]),
+        Screen::Study if app.current().pending => shortcuts.extend([
+            "Enter continue",
+            "T review tomorrow",
+            "Ctrl-U/D scroll",
+            "Esc back",
+        ]),
+        Screen::Study => {
+            shortcuts.extend(["Ctrl-Enter / Ctrl-S run", "Ctrl-E editor", "Ctrl-G reveal"]);
+            if app.can_predict_error() {
+                shortcuts.push("Ctrl-P doesn’t compile");
+            }
+            shortcuts.extend(["Ctrl-U/D scroll", "Esc normal/back/cancel", "Ctrl-C quit"]);
+        }
+    }
+    let mut lines = Vec::new();
+    let mut row = String::new();
+    for shortcut in shortcuts {
+        if !row.is_empty() && Line::raw(&row).width() + 3 + Line::raw(shortcut).width() > width {
+            lines.push(Line::raw(std::mem::take(&mut row)));
+        }
+        if !row.is_empty() {
+            row.push_str("   ");
+        }
+        row.push_str(shortcut);
+    }
+    lines.push(Line::raw(row));
+    lines
 }
 
 fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
@@ -364,41 +388,93 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         );
         return;
     }
-    let (mode, background) = if app.draft.normal {
-        (" NORMAL ", mocha::BLUE)
-    } else {
-        (" INSERT ", mocha::GREEN)
+    let mode_label = app.draft.mode_label();
+    let pending_hint = app.draft.pending_hint();
+    let editor = app.draft.editor_mut();
+    let (color, hint) = match editor.mode {
+        edtui::EditorMode::Insert => (mocha::GREEN, "jk or Esc normal".to_owned()),
+        edtui::EditorMode::Normal => (mocha::BLUE, "i insert · v select".to_owned()),
+        edtui::EditorMode::Visual => (mocha::MAUVE, "y yank · d delete · Esc normal".to_owned()),
+        edtui::EditorMode::Search => (mocha::PEACH, format!("/{}", editor.search_pattern())),
     };
-    let hint = match app.draft.operator {
-        Some(super::editor::Operator::Change) => "c… change · Esc cancel",
-        Some(super::editor::Operator::Delete) => "d… delete · Esc cancel",
-        None if app.job.is_some() => "Running…",
-        None if app.draft.normal => "i insert",
-        None => "jk normal",
+    let hint = if app.job.is_some() {
+        "Running…".to_owned()
+    } else if !pending_hint.is_empty() {
+        format!("{pending_hint} · Esc cancel")
+    } else {
+        hint
     };
     let block = panel("Your answer").title_bottom(Line::from(vec![
-        Span::styled(mode, strong(mocha::BASE).bg(background)),
+        Span::styled(format!(" {mode_label} "), strong(mocha::BASE).bg(color)),
         Span::styled(format!(" {hint} "), strong(DIM)),
     ]));
     let input = block.inner(regions[1]);
-    let before = &app.draft.value[..app.draft.pos];
-    let row = before
-        .bytes()
-        .filter(|&b| b == b'\n')
-        .count()
-        .min(u16::MAX as usize) as u16;
-    let col = Line::raw(before.rsplit('\n').next().unwrap_or(""))
-        .width()
-        .min(u16::MAX as usize) as u16;
-    let top = row.saturating_sub(input.height.saturating_sub(1));
-    let left = col.saturating_sub(input.width.saturating_sub(1));
+    f.render_widget(block, regions[1]);
+    if input.is_empty() {
+        return;
+    }
+    render_answer(f, editor, input);
+}
+
+fn render_answer(f: &mut Frame, editor: &mut edtui::EditorState, input: Rect) {
+    // Only rows near the cursor can be visible in an unwrapped editor.
+    let height = usize::from(input.height);
+    let start = editor.cursor.row.saturating_sub(height);
+    editor.highlights.clear();
+    for (row, chars) in editor
+        .lines
+        .iter_row()
+        .enumerate()
+        .skip(start)
+        .take(height * 2 + 1)
+    {
+        let source: String = chars.iter().collect();
+        let mut col = 0;
+        for span in pieces(&source).spans {
+            let end = col + span.content.chars().count();
+            if span.style.fg != Some(mocha::TEXT) {
+                editor.highlights.push(edtui::Highlight::new(
+                    edtui::Index2::new(row, col),
+                    edtui::Index2::new(row, end - 1),
+                    span.style,
+                ));
+            }
+            col = end;
+        }
+    }
+    let theme = edtui::EditorTheme::default()
+        .base(Style::default().fg(mocha::TEXT))
+        .selection_style(Style::default().fg(mocha::BASE).bg(mocha::MAUVE))
+        .cursor_style(Style::default().fg(mocha::BASE).bg(mocha::TEXT))
+        .hide_status_line();
     f.render_widget(
-        Paragraph::new(app.draft.value.split('\n').map(pieces).collect::<Vec<_>>())
-            .block(block)
-            .scroll((top, left)),
-        regions[1],
+        edtui::EditorView::new(editor).theme(theme).wrap(false),
+        input,
     );
-    if input.width > 0 && input.height > 0 {
-        f.set_cursor_position((input.x + col - left, input.y + row - top));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn editor_renders_selection_over_syntax_and_keeps_other_rows_highlighted() {
+        let mut editor = edtui::EditorState::new(edtui::Lines::from("let α = 1;\nlet β = 2;"));
+        edtui::EditorEventHandler::vim_mode().on_key_event(
+            KeyEvent::new(KeyCode::Char('V'), KeyModifiers::SHIFT),
+            &mut editor,
+        );
+        assert!(editor.selection.as_ref().unwrap().line_mode);
+        let mut terminal = Terminal::new(TestBackend::new(24, 3)).unwrap();
+        terminal
+            .draw(|f| render_answer(f, &mut editor, f.area()))
+            .unwrap();
+        let rendered = terminal.backend().buffer();
+        assert_eq!(rendered[(4, 0)].symbol(), "α");
+        assert_eq!(rendered[(4, 0)].bg, mocha::MAUVE);
+        assert_eq!(rendered[(0, 1)].fg, mocha::MAUVE);
+        assert_eq!(rendered[(8, 1)].fg, mocha::PEACH);
     }
 }

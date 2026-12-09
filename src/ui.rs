@@ -8,7 +8,8 @@ use crate::{
 use crossterm::{
     event::{
         self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode as K, KeyEvent,
-        KeyEventKind, KeyModifiers as M,
+        KeyEventKind, KeyModifiers as M, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
+        PushKeyboardEnhancementFlags,
     },
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -35,12 +36,18 @@ struct Console;
 impl Console {
     fn enter() -> io::Result<()> {
         enable_raw_mode()?;
-        execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste)
+        execute!(
+            io::stdout(),
+            EnterAlternateScreen,
+            EnableBracketedPaste,
+            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+        )
     }
     fn leave() -> io::Result<()> {
         disable_raw_mode()?;
         execute!(
             io::stdout(),
+            PopKeyboardEnhancementFlags,
             DisableBracketedPaste,
             LeaveAlternateScreen,
             crossterm::cursor::Show
@@ -159,7 +166,7 @@ impl App<'_> {
             &self.course().id,
             &self.lesson().id,
             &self.card().id,
-            &self.draft.value,
+            &self.draft.text(),
         )?;
         Ok(())
     }
@@ -183,7 +190,7 @@ impl App<'_> {
                 &self.course().id,
                 &self.lesson().id,
                 &self.card().id,
-                &self.draft.value,
+                &self.draft.text(),
             )? {
                 self.starts_remaining = 0;
                 self.outline();
@@ -228,11 +235,12 @@ impl App<'_> {
         self.card().kind == "predict" && self.course().lang == "rust"
     }
     fn submit(&mut self, error: bool) {
+        self.draft.cancel_pending();
         self.job = None;
         let flag = Arc::new(AtomicBool::new(false));
         let cancel = flag.clone();
         let card = self.card().clone();
-        let answer = self.draft.value.clone();
+        let answer = self.draft.text();
         let lang = self.course().lang.clone();
         let (tx, result) = mpsc::channel();
         let worker = thread::spawn(move || {
@@ -262,10 +270,10 @@ impl App<'_> {
                         &self.course().id,
                         &self.lesson().id,
                         &self.card().id,
-                        &self.draft.value,
+                        &self.draft.text(),
                     )?;
                     self.refresh()?;
-                    self.draft.operator = None;
+                    self.draft.cancel_pending();
                     self.feedback.clear();
                 }
                 Err(msg) => self.feedback = msg,
@@ -279,24 +287,6 @@ impl App<'_> {
     }
     fn key(&mut self, k: KeyEvent, terminal: &mut Term) -> Res<bool> {
         let ctrl = k.modifiers.contains(M::CONTROL);
-        if k.code != K::Char('k') || !k.modifiers.is_empty() {
-            self.draft.last_j = None;
-        }
-        if self.draft.operator.is_some() {
-            if k.code == K::Esc {
-                self.draft.operator = None;
-                return Ok(true);
-            }
-            if ctrl
-                || k.modifiers.contains(M::ALT)
-                || !matches!(
-                    k.code,
-                    K::Char(_) | K::Left | K::Right | K::Up | K::Down | K::Home | K::End
-                )
-            {
-                self.draft.operator = None;
-            }
-        }
         if ctrl && k.code == K::Char('c') {
             return Ok(false);
         }
@@ -351,6 +341,13 @@ impl App<'_> {
                     K::Esc => {
                         if self.job.take().is_some() {
                             self.feedback = "Grading cancelled.".into();
+                        } else if self.screen == Screen::Study
+                            && !self.current().pending
+                            && !self.draft.is_normal_idle()
+                        {
+                            if self.draft.key(k) {
+                                self.changed()?;
+                            }
                         } else {
                             if self.screen == Screen::Study {
                                 self.refresh()?;
@@ -360,10 +357,12 @@ impl App<'_> {
                         return Ok(true);
                     }
                     K::PageUp | K::Char('u') if ctrl || k.code == K::PageUp => {
+                        self.draft.cancel_pending();
                         self.scroll = self.scroll.saturating_sub(5);
                         return Ok(true);
                     }
                     K::PageDown | K::Char('d') if ctrl || k.code == K::PageDown => {
+                        self.draft.cancel_pending();
                         self.scroll = self.scroll.saturating_add(5);
                         return Ok(true);
                     }
@@ -374,20 +373,21 @@ impl App<'_> {
                 }
                 if self.current().pending {
                     match k.code {
-                        K::Enter => self.schedule(false)?,
+                        K::Enter if k.modifiers.is_empty() => self.schedule(false)?,
                         K::Char('t') => self.schedule(true)?,
                         _ => {}
                     }
                     return Ok(true);
                 }
                 match k.code {
-                    K::Char('r') if ctrl => self.submit(false),
+                    K::Enter | K::Char('s') if ctrl => self.submit(false),
                     K::Char('p') if ctrl && self.can_predict_error() => self.submit(true),
                     K::Char('e') if ctrl => {
+                        self.draft.cancel_pending();
                         self.job = None;
                         Console::leave()?;
                         let result =
-                            editor::edit(&self.course().lang, self.card(), &self.draft.value);
+                            editor::edit(&self.course().lang, self.card(), &self.draft.text());
                         Console::enter()?;
                         terminal.clear()?;
                         match result {
@@ -400,6 +400,7 @@ impl App<'_> {
                         }
                     }
                     K::Char('g') if ctrl => {
+                        self.draft.cancel_pending();
                         self.job = None;
                         self.scroll = u16::MAX;
                         self.feedback = format!(
@@ -412,47 +413,7 @@ impl App<'_> {
                             self.card().explanation
                         );
                     }
-                    _ if self.draft.normal => {
-                        let motion = match k.code {
-                            K::Left => Some('h'),
-                            K::Right => Some('l'),
-                            K::Up => Some('k'),
-                            K::Down => Some('j'),
-                            K::Home => Some('0'),
-                            K::End => Some('$'),
-                            K::Char(c) if !ctrl && !k.modifiers.contains(M::ALT) => Some(c),
-                            _ => None,
-                        };
-                        if motion.is_some_and(|c| self.draft.normal_key(c)) {
-                            self.changed()?;
-                        }
-                    }
-                    K::Left => self.draft.left(),
-                    K::Right => self.draft.right(),
-                    K::Up => self.draft.vertical(false),
-                    K::Down => self.draft.vertical(true),
-                    K::Home => self.draft.home(),
-                    K::End => self.draft.end(),
-                    K::Backspace => {
-                        self.draft.backspace();
-                        self.changed()?;
-                    }
-                    K::Delete => {
-                        self.draft.delete();
-                        self.changed()?;
-                    }
-                    K::Enter => {
-                        self.draft.insert("\n");
-                        self.changed()?;
-                    }
-                    K::Tab => {
-                        self.draft.insert("    ");
-                        self.changed()?;
-                    }
-                    K::Char(c) if !ctrl && !k.modifiers.contains(M::ALT) => {
-                        self.draft.type_char(c, std::time::Instant::now());
-                        self.changed()?;
-                    }
+                    _ if self.draft.key(k) => self.changed()?,
                     _ => {}
                 }
             }
@@ -518,11 +479,11 @@ fn session(courses: &[Course], store: &Store, demo: bool) -> Res<()> {
                         break;
                     }
                 }
-                Event::Paste(text) if app.screen == Screen::Study && !app.current().pending => {
-                    app.draft.operator = None;
-                    app.draft.last_j = None;
-                    app.draft.normal = false;
-                    app.draft.insert(&text);
+                Event::Paste(text)
+                    if app.screen == Screen::Study
+                        && !app.current().pending
+                        && app.draft.paste(&text) =>
+                {
                     app.changed()?;
                 }
                 _ => {}

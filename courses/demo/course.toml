@@ -11,7 +11,7 @@ reference = "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html"
 
 [[lessons.cards]]
 id = "predict"
-prompt = "Is this game tied? Type the value of the comparison, then press Ctrl-R."
+prompt = "Is this game tied? Type the value of the comparison, then press Ctrl-Enter or Ctrl-S."
 setup = "let score = (2_u8, 3_u8);"
 code = "score.0 == score.1"
 solution = "false"

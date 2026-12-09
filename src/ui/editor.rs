@@ -52,420 +52,377 @@ fn answer(contents: &str) -> io::Result<String> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Operator {
-    Change,
-    Delete,
-}
-impl Operator {
-    pub fn key(self) -> char {
-        match self {
-            Self::Change => 'c',
-            Self::Delete => 'd',
-        }
-    }
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use edtui::{
+    EditorEventHandler, EditorMode, EditorState, Lines,
+    actions::{
+        Action, Chainable, Composed, DeleteChar, DeleteCharForward, DeleteLine, DeleteWordBackward,
+        DeleteWordForward, InsertChar, LineBreak, MoveToFirst, SwitchMode,
+        delete::DeleteToEndOfLine,
+    },
+    events::{KeyEventRegister, KeyInput},
+};
+use std::time::{Duration, Instant};
+
+pub struct Buffer {
+    state: EditorState,
+    events: EditorEventHandler,
+    // Hold incomplete Normal-mode chords outside the engine so Esc and app
+    // shortcuts can cancel them without accidentally executing a partial command.
+    prefix: String,
+    count: Option<usize>,
+    motion_count: Option<usize>,
+    last_j: Option<(Instant, EditorState)>,
 }
 
-#[derive(Default)]
-pub struct Buffer {
-    pub value: String,
-    pub pos: usize,
-    pub normal: bool,
-    pub operator: Option<Operator>,
-    pub last_j: Option<std::time::Instant>,
+impl Default for Buffer {
+    fn default() -> Self {
+        Self::new(String::new())
+    }
 }
 impl Buffer {
     pub fn new(value: String) -> Self {
+        let mut state = EditorState::new(Lines::from(&value));
+        state.execute(SwitchMode(EditorMode::Insert));
+        state.cursor.row = state.lines.len().saturating_sub(1);
+        state.cursor.col = state.lines.len_col(state.cursor.row).unwrap_or(0);
         Self {
-            pos: value.len(),
-            value,
-            ..Self::default()
+            state,
+            events: EditorEventHandler::vim_mode(),
+            prefix: String::new(),
+            count: None,
+            motion_count: None,
+            last_j: None,
         }
     }
-    /// Keep a normal-mode cursor on a character, or at the start of an empty line.
-    pub fn clamp_normal(&mut self) {
-        if self.normal
-            && self.char_here().is_none_or(|c| c == '\n')
-            && self.pos > 0
-            && !self.value[..self.pos].ends_with('\n')
-        {
-            self.left();
-        }
+    pub fn text(&self) -> String {
+        self.state.lines.to_string()
     }
-    fn char_here(&self) -> Option<char> {
-        self.value[self.pos..].chars().next()
+    pub fn editor_mut(&mut self) -> &mut EditorState {
+        &mut self.state
+    }
+    pub fn mode_label(&self) -> String {
+        self.state.mode.name().to_uppercase()
+    }
+    pub fn pending_hint(&self) -> String {
+        format!(
+            "{}{}{}",
+            self.count.map(|n| n.to_string()).unwrap_or_default(),
+            self.prefix,
+            self.motion_count.map(|n| n.to_string()).unwrap_or_default()
+        )
+    }
+    pub fn is_normal_idle(&self) -> bool {
+        self.state.mode == EditorMode::Normal && self.prefix.is_empty() && self.count.is_none()
+    }
+    pub fn cancel_pending(&mut self) {
+        self.prefix.clear();
+        self.count = None;
+        self.motion_count = None;
+        self.last_j = None;
     }
 
-    pub fn type_char(&mut self, key: char, now: std::time::Instant) {
-        let previous = self.last_j.take();
-        if key == 'k'
-            && previous
-                .is_some_and(|j| now.duration_since(j) <= std::time::Duration::from_millis(400))
-        {
-            self.backspace();
-            self.normal = true;
-            if self.pos > 0 && !self.value[..self.pos].ends_with('\n') {
-                self.left();
-            }
+    fn input(ch: char) -> KeyInput {
+        if ch.is_ascii_uppercase() {
+            KeyInput::shift(ch)
         } else {
-            self.insert(&key.to_string());
-            if key == 'j' {
-                self.last_j = Some(now);
-            }
+            KeyInput::new(ch)
         }
     }
 
-    // Vim small-word motions distinguish identifier characters from punctuation.
-    fn word_class(c: char) -> u8 {
-        if c.is_whitespace() {
-            0
-        } else if c.is_alphanumeric() || c == '_' {
-            1
-        } else {
-            2
-        }
-    }
-    fn word_forward(&mut self) {
-        if let Some(c) = self.char_here() {
-            let class = Self::word_class(c);
-            while self
-                .char_here()
-                .is_some_and(|c| Self::word_class(c) == class)
-            {
-                self.right();
-            }
-            while self.char_here().is_some_and(char::is_whitespace) {
-                self.right();
-            }
-        }
-    }
-    fn word_back(&mut self) {
-        self.left();
-        while self.pos > 0 && self.char_here().is_some_and(char::is_whitespace) {
-            self.left();
-        }
-        let class = self.char_here().map(Self::word_class);
-        while self.value[..self.pos]
-            .chars()
-            .next_back()
-            .map(Self::word_class)
-            .is_some_and(|c| Some(c) == class)
-        {
-            self.left();
-        }
-    }
-
-    fn line_operator(&mut self, operator: Operator, motion: char) -> bool {
-        let original = self.pos;
-        self.home();
-        let mut start = self.pos;
-        self.end();
-        let mut end = self.pos;
-        match motion {
-            'j' if end < self.value.len() => {
-                self.right();
-                self.end();
-                end = self.pos;
-            }
-            'k' if start > 0 => {
-                self.pos = start - 1;
-                self.home();
-                start = self.pos;
-            }
-            'j' | 'k' => {
-                self.pos = original;
-                return false;
-            }
-            _ => {}
-        }
-        self.apply_lines(operator, start, end)
-    }
-
-    fn apply_lines(&mut self, operator: Operator, mut start: usize, mut end: usize) -> bool {
-        // A change keeps the first line’s indentation; a deletion removes the entire line.
-        if operator == Operator::Change {
-            start += self.value[start..end]
-                .bytes()
-                .take_while(|&b| b == b' ' || b == b'\t')
-                .count();
-        } else {
-            if end < self.value.len() {
-                end += 1;
-            } else {
-                start = start.saturating_sub(1);
-            }
-        }
-        self.value.drain(start..end);
-        self.pos = start;
-        if operator == Operator::Change {
-            self.normal = false;
-        } else {
-            self.home();
-            while matches!(self.char_here(), Some(' ' | '\t')) {
-                self.right();
-            }
-            self.clamp_normal();
-        }
-        start != end
-    }
-
-    fn apply_operator(&mut self, operator: Operator, motion: char) -> bool {
-        if motion == operator.key() || matches!(motion, 'j' | 'k') {
-            return self.line_operator(operator, motion);
-        }
-        let origin = self.pos;
-        match motion {
-            '0' => self.home(),
-            '$' => self.end(),
-            'h' => {
-                if !self.value[..origin].ends_with('\n') {
-                    self.left();
+    /// EdTUI's native operator table covers words and text objects. Compose its
+    /// existing actions for the additional two-key shortcuts shipped by this app.
+    fn extra_binding(&self, seq: &str, n: usize) -> Option<Action> {
+        let insert = SwitchMode(EditorMode::Insert);
+        let col = self.state.cursor.col;
+        let len = self.state.lines.len_col(self.state.cursor.row).unwrap_or(0);
+        let action: Action = match seq {
+            "db" => DeleteWordBackward(n).into(),
+            "cb" => insert.chain(DeleteWordBackward(n)).into(),
+            "d$" => DeleteToEndOfLine.into(),
+            "c$" => insert.chain(DeleteToEndOfLine).into(),
+            "d0" => DeleteChar(col).into(),
+            "c0" => insert.chain(DeleteChar(col)).into(),
+            "dh" => DeleteChar(n.min(col)).into(),
+            "ch" => insert.chain(DeleteChar(n.min(col))).into(),
+            "dl" => DeleteCharForward(n.min(len.saturating_sub(col))).into(),
+            "cl" => insert
+                .chain(DeleteCharForward(n.min(len.saturating_sub(col))))
+                .into(),
+            "cc" | "dj" | "dk" | "cj" | "ck" => {
+                let row = self.state.cursor.row;
+                let last = self.state.lines.len().saturating_sub(1);
+                let first = if seq.ends_with('k') {
+                    row.saturating_sub(n)
+                } else {
+                    row
+                };
+                let end = match seq {
+                    "cc" => row.saturating_add(n - 1).min(last),
+                    "cj" | "dj" => row.saturating_add(n).min(last),
+                    _ => row,
+                };
+                if end == first && seq != "cc" {
+                    return Some(Composed(vec![]).into());
                 }
-            }
-            'l' if self.char_here().is_some_and(|c| c != '\n') => self.right(),
-            'b' => {
-                if origin == 0 {
-                    return false;
+                let mut edits = Vec::new();
+                if first < row {
+                    edits.push(edtui::actions::MoveUp(row - first).into());
                 }
-                self.word_back();
-                // An exclusive backward motion from column zero ends on the previous line.
-                if self.value[..origin].ends_with('\n') {
-                    let target = self.pos;
-                    self.home();
-                    if self.value[self.pos..target].trim().is_empty() {
-                        return self.apply_lines(operator, self.pos, origin - 1);
+                if seq.starts_with('d') {
+                    edits.push(DeleteLine(end - first + 1).into());
+                } else {
+                    if end > first {
+                        edits.extend([
+                            edtui::actions::MoveDown(1).into(),
+                            DeleteLine(end - first).into(),
+                        ]);
+                        if end < last {
+                            edits.push(edtui::actions::MoveUp(1).into());
+                        }
                     }
-                    self.pos = target;
-                    self.value.drain(target..origin - 1);
-                    self.normal = operator == Operator::Delete;
-                    self.clamp_normal();
-                    return target != origin - 1;
+                    edits.extend([
+                        MoveToFirst().into(),
+                        insert.into(),
+                        DeleteToEndOfLine.into(),
+                    ]);
                 }
+                Composed(edits).into()
             }
-            'w' if self.char_here() == Some('\n') => {
-                return self.line_operator(operator, operator.key());
-            }
-            // cw ends just after the current word, leaving its following whitespace.
-            'w' if operator == Operator::Change
-                && self.char_here().is_some_and(|c| !c.is_whitespace()) =>
-            {
-                let class = self.char_here().map(Self::word_class);
-                while self.char_here().map(Self::word_class) == class {
-                    self.right();
-                }
-            }
-            'w' => {
-                self.word_forward();
-                // On a nonempty line the last operated word excludes the newline.
-                if let Some(len) = self.value[origin..self.pos].find('\n')
-                    && len > 0
-                {
-                    self.pos = origin + len;
-                }
-            }
-            _ => return false,
-        }
-        let start = origin.min(self.pos);
-        let end = origin.max(self.pos);
-        self.value.drain(start..end);
-        self.pos = start;
-        self.normal = operator == Operator::Delete;
-        self.clamp_normal();
-        start != end
+            "cw" => edtui::actions::ChangeWord(n).into(),
+            "dd" => DeleteLine(n).into(),
+            "dw" => DeleteWordForward(n).into(),
+            "x" => edtui::actions::RemoveChar(n).into(),
+            _ => return None,
+        };
+        Some(action)
     }
 
-    /// Returns true when the draft text changed.
-    pub fn normal_key(&mut self, key: char) -> bool {
-        if let Some(operator) = self.operator.take() {
-            return self.apply_operator(operator, key);
-        }
-        match key {
-            'c' => self.operator = Some(Operator::Change),
-            'd' => self.operator = Some(Operator::Delete),
-            'h' if !self.value[..self.pos].ends_with('\n') => self.left(),
-            'l' if self.char_here().is_some_and(|c| c != '\n') => self.right(),
-            'j' | 'k' => self.vertical(key == 'j'),
-            'w' => self.word_forward(),
-            'b' => self.word_back(),
-            '0' => self.home(),
-            '$' => self.end(),
-            'i' => self.normal = false,
-            'a' => {
-                if self.char_here().is_some_and(|c| c != '\n') {
-                    self.right();
-                }
-                self.normal = false;
-            }
-            'A' => {
-                self.end();
-                self.normal = false;
-            }
-            'x' if self.char_here().is_some_and(|c| c != '\n') => {
-                self.delete();
-                self.clamp_normal();
-                return true;
-            }
-            _ => {}
-        }
-        self.clamp_normal();
-        false
-    }
-    pub fn insert(&mut self, s: &str) {
-        self.value.insert_str(self.pos, s);
-        self.pos += s.len();
-    }
-    pub fn left(&mut self) {
-        if let Some(c) = self.value[..self.pos].chars().next_back() {
-            self.pos -= c.len_utf8();
-        }
-    }
-    pub fn right(&mut self) {
-        if let Some(c) = self.value[self.pos..].chars().next() {
-            self.pos += c.len_utf8();
-        }
-    }
-    pub fn home(&mut self) {
-        self.pos = self.value[..self.pos].rfind('\n').map_or(0, |i| i + 1);
-    }
-    pub fn end(&mut self) {
-        self.pos += self.value[self.pos..]
-            .find('\n')
-            .unwrap_or(self.value.len() - self.pos);
-    }
-    pub fn vertical(&mut self, down: bool) {
-        let end = self.pos;
-        self.home();
-        let col = self.value[self.pos..end].chars().count();
-        if down {
-            self.end();
-            if self.pos == self.value.len() {
-                self.pos = end;
-                return;
-            }
-            self.pos += 1;
+    fn chord(&mut self, ch: char) {
+        let count = if self.prefix.is_empty() {
+            Some(&mut self.count)
+        } else if matches!(self.prefix.as_str(), "c" | "d" | "y") {
+            Some(&mut self.motion_count)
         } else {
-            if self.pos == 0 {
-                self.pos = end;
-                return;
-            }
-            self.pos -= 1;
-            self.home();
+            None
+        };
+        if let Some(slot) = count
+            && let Some(digit) = ch.to_digit(10)
+            && (digit > 0 || slot.is_some())
+        {
+            *slot = Some(
+                slot.unwrap_or(0)
+                    .saturating_mul(10)
+                    .saturating_add(digit as usize),
+            );
+            return;
         }
-        for _ in 0..col {
-            if self.pos == self.value.len() || self.value.as_bytes()[self.pos] == b'\n' {
+        self.prefix.push(ch);
+        let pending = match self.state.mode {
+            EditorMode::Normal => matches!(
+                self.prefix.as_str(),
+                "d" | "c" | "y" | "g" | "f" | "t" | "di" | "ci" | "df" | "dt" | "cf" | "ct"
+            ),
+            EditorMode::Visual => matches!(self.prefix.as_str(), "g" | "i" | "f" | "t"),
+            _ => false,
+        };
+        if pending {
+            return;
+        }
+        let seq = std::mem::take(&mut self.prefix);
+        // Counts are bounded by the draft's size; this keeps an accidental long
+        // numeric prefix responsive even for motions already at a boundary.
+        let n = self
+            .count
+            .take()
+            .unwrap_or(1)
+            .saturating_mul(self.motion_count.take().unwrap_or(1))
+            .min(
+                self.state
+                    .lines
+                    .iter_row()
+                    .map(|l| l.len() + 1)
+                    .sum::<usize>()
+                    .max(1),
+            );
+        let mut repeats = n;
+        let keys: Vec<_> = seq.chars().map(Self::input).collect();
+        if self.state.mode == EditorMode::Normal
+            && let Some(action) = self.extra_binding(&seq, n)
+        {
+            self.events
+                .key_handler
+                .insert(KeyEventRegister::n(keys.clone()), action);
+            repeats = 1;
+        }
+        for _ in 0..repeats {
+            for &key in &keys {
+                self.events.on_key_event(key, &mut self.state);
+            }
+            if !matches!(self.state.mode, EditorMode::Visual | EditorMode::Normal) {
                 break;
             }
-            self.right();
         }
     }
-    pub fn backspace(&mut self) {
-        let end = self.pos;
-        self.left();
-        self.value.drain(self.pos..end);
+    pub fn key(&mut self, key: KeyEvent) -> bool {
+        self.key_at(key, Instant::now())
     }
-    pub fn delete(&mut self) {
-        let start = self.pos;
-        self.right();
-        self.value.drain(start..self.pos);
-        self.pos = start;
+    fn key_at(&mut self, key: KeyEvent, now: Instant) -> bool {
+        let previous = self.last_j.take();
+        let before = self.state.lines.clone();
+        let plain = !key
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER);
+        if self.state.mode == EditorMode::Insert
+            && plain
+            && key.code == KeyCode::Char('k')
+            && let Some((at, snapshot)) = previous
+            && now.duration_since(at) <= Duration::from_millis(400)
+        {
+            self.state = snapshot;
+            self.events
+                .on_key_event(KeyInput::new(KeyCode::Esc), &mut self.state);
+        } else if plain
+            && let KeyCode::Char(c) = key.code
+            && matches!(self.state.mode, EditorMode::Normal | EditorMode::Visual)
+        {
+            self.chord(c);
+        } else {
+            self.cancel_pending();
+            if self.state.mode == EditorMode::Insert && plain && key.code == KeyCode::Char('j') {
+                self.last_j = Some((now, self.state.clone()));
+            }
+            self.events.on_key_event(key, &mut self.state);
+        }
+        self.state.lines != before
+    }
+    pub fn paste(&mut self, text: &str) -> bool {
+        self.cancel_pending();
+        if text.is_empty() {
+            return false;
+        }
+        if self.state.mode != EditorMode::Insert {
+            self.state.execute(SwitchMode(EditorMode::Insert));
+        }
+        for c in text.replace("\r\n", "\n").chars() {
+            if c == '\n' {
+                self.state.execute(LineBreak(1));
+            } else {
+                self.state.execute(InsertChar(c));
+            }
+        }
+        true
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn char_key(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
+    }
+    fn normal(text: &str) -> Buffer {
+        let mut b = Buffer::new(text.into());
+        b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        b.state.cursor = edtui::Index2::new(0, 0);
+        b
+    }
+    fn keys(b: &mut Buffer, seq: &str) {
+        for c in seq.chars() {
+            b.key(char_key(c));
+        }
+    }
     #[test]
-    fn jk_enters_normal_and_late_k_stays_literal() {
+    fn text_objects_undo_redo_and_unicode() {
+        let mut b = normal("sum(β + 2)");
+        keys(&mut b, "4lci(");
+        assert_eq!(b.text(), "sum()");
+        keys(&mut b, "猫");
+        b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(b.text(), "sum(猫)");
+        keys(&mut b, "u");
+        assert_eq!(b.text(), "sum(β + 2)");
+        b.key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        assert_eq!(b.text(), "sum(猫)");
+        keys(&mut b, "0ciw平均");
+        assert_eq!(b.text(), "平均(猫)");
+    }
+    #[test]
+    fn bracketed_paste_and_jk_preserve_literal_text() {
         let mut b = Buffer::new("α".into());
-        let t = std::time::Instant::now();
-        b.type_char('j', t);
-        b.type_char('k', t + std::time::Duration::from_millis(60));
-        assert!(b.normal);
-        assert_eq!((&b.value, b.pos), (&"α".to_string(), 0));
-        b.normal_key('a');
-        b.type_char('j', t);
-        b.type_char('k', t + std::time::Duration::from_secs(1));
-        assert_eq!(b.value, "αjk");
-        assert!(!b.normal);
+        b.paste("jk\n\tλ");
+        assert_eq!(b.text(), "αjk\n\tλ");
+        let now = Instant::now();
+        b.key_at(char_key('j'), now);
+        b.key_at(char_key('k'), now + Duration::from_millis(250));
+        assert!(b.is_normal_idle());
+        assert_eq!(b.text(), "αjk\n\tλ");
+        keys(&mut b, "A");
+        b.key_at(char_key('j'), now);
+        b.key_at(char_key('k'), now + Duration::from_secs(1));
+        assert_eq!(b.text(), "αjk\n\tλjk");
     }
-
     #[test]
-    fn motions_cross_words_and_keep_normal_cursor_within_lines() {
-        let mut b = Buffer::new("cat::名\nab".into());
-        b.normal = true;
-        b.pos = 0;
-        for (key, expected) in [
-            ('w', 3),
-            ('w', 5),
-            ('w', 9),
-            ('b', 5),
-            ('$', 5),
-            ('l', 5),
-            ('j', 10),
-            ('0', 9),
-            ('h', 9),
+    fn line_and_word_commands() {
+        let mut b = normal("foo one\ntwo\nthree\nfour");
+        keys(&mut b, "wdb");
+        assert_eq!(b.text(), "one\ntwo\nthree\nfour");
+        keys(&mut b, "2dd");
+        assert_eq!(b.text(), "three\nfour");
+        keys(&mut b, "ccxyz");
+        assert_eq!(b.text(), "xyz\nfour");
+    }
+    #[test]
+    fn legacy_operator_motions_remain_available() {
+        for (seq, before, after) in [
+            ("ccX", "  nam|e\nnext", "  X\nnext"),
+            ("chX", "α|β", "Xβ"),
+            ("dh", "α|β", "β"),
+            ("clX", "α|β", "αX"),
+            ("dl", "α|β", "α"),
+            ("c0X", "αβ|γ", "Xγ"),
+            ("d0", "αβ|γ", "γ"),
+            ("c$X", "α|βγ", "αX"),
+            ("d$", "α|βγ", "α"),
+            ("cbX", "αβ |q", "Xq"),
+            ("cjX", "  |ab\nnext\nlast", "  X\nlast"),
+            ("ckX", "  first\n|second\nlast", "  X\nlast"),
+            ("dk", "a\n|b\nlast", "last"),
+            ("dj", "top\n|mid\nlast", "top"),
         ] {
-            b.normal_key(key);
-            assert_eq!(b.pos, expected, "{key}");
-        }
-        assert!(b.normal_key('x'));
-        assert_eq!(b.value, "cat::名\nb");
-    }
-    #[test]
-    fn operators_edit_words_lines_and_unicode_scalars() {
-        // A pipe marks the cursor before and after the two-key operation.
-        for (keys, before, after) in [
-            ("cc", "left\n  na|me\nright", "left\n  |\nright"),
-            ("dd", "left\n  na|me\nright", "left\n|right"),
-            ("dd", "left\n|名", "|left"),
-            ("dd", "|名", "|"),
-            ("dw", "|αβ  cat", "|cat"),
-            ("dw", "let |αβ\n  cat", "let| \n  cat"),
-            ("dw", "|\n  cat", "  |cat"),
-            ("cw", "|αβ  cat", "|  cat"),
-            ("cw", "foo|::bar", "foo|bar"),
-            ("cw", "foo|  bar", "foo|bar"),
-            ("cw", "|\nnext", "|\nnext"),
-            ("db", "foo αβ|xy", "foo |xy"),
-            ("db", "foo αβ\n|xy", "foo| \nxy"),
-            ("cb", "foo αβ|xy", "foo |xy"),
-            ("d0", "foo|xy", "|xy"),
-            ("c0", "foo|xy", "|xy"),
-            ("d$", "α|xy\nz", "|α\nz"),
-            ("c$", "α|xy\nz", "α|\nz"),
-            ("dh", "α|β", "|β"),
-            ("ch", "α|β", "|β"),
-            ("dl", "α|β", "|α"),
-            ("cl", "α|β", "α|"),
-            ("dj", "a\n|b\nc\nd", "a\n|d"),
-            ("ck", "a\n  b\n|c\nd", "a\n  |\nd"),
-        ] {
-            let mut b = Buffer::new(before.replace('|', ""));
-            b.normal = true;
-            b.pos = before.find('|').unwrap();
-            let mut chars = keys.chars();
-            assert!(!b.normal_key(chars.next().unwrap()));
-            assert!(b.operator.is_some());
-            b.normal_key(chars.next().unwrap());
-            assert!(b.operator.is_none());
-            assert_eq!(b.normal, keys.starts_with('d'), "{keys} mode");
-            b.value.insert(b.pos, '|');
-            assert_eq!(b.value, after, "{keys} on {before}");
+            let (lead, tail) = before.split_once('|').unwrap();
+            let mut b = normal(&format!("{lead}{tail}"));
+            b.state.cursor = edtui::Index2::new(
+                lead.bytes().filter(|&c| c == b'\n').count(),
+                lead.rsplit('\n').next().unwrap().chars().count(),
+            );
+            keys(&mut b, seq);
+            assert_eq!(b.text(), after, "{seq} on {before}");
         }
     }
 
     #[test]
-    fn incomplete_or_invalid_operator_keeps_the_draft() {
-        let mut b = Buffer::new("stay".into());
-        b.normal = true;
-        b.pos = 0;
-        for key in ['d', 'z', 'c', 'k'] {
-            assert!(!b.normal_key(key));
-        }
-        assert_eq!(b.value, "stay");
-        assert!(b.normal && b.operator.is_none());
+    fn count_resets_and_incomplete_chords_cancel() {
+        let mut b = normal("aa\nbb\ncc\ndd\nee");
+        keys(&mut b, "2dddd");
+        assert_eq!(b.text(), "dd\nee");
+        keys(&mut b, "ci");
+        assert_eq!(b.pending_hint(), "ci");
+        b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        keys(&mut b, "w");
+        assert_eq!(b.text(), "dd\nee");
+        assert!(b.is_normal_idle());
+        keys(&mut b, "c");
+        b.cancel_pending();
+        keys(&mut b, "0");
+        assert!(b.is_normal_idle());
+        assert_eq!(b.state.mode, EditorMode::Normal);
+        let mut b = normal("α beta gamma d");
+        keys(&mut b, "d2w");
+        assert_eq!(b.text(), "gamma d");
+        keys(&mut b, "dw");
+        assert_eq!(b.text(), "d");
     }
-
     #[test]
     fn external_buffer_preserves_comments_and_unicode() {
         assert_eq!(
@@ -473,16 +430,5 @@ mod tests {
             "// mine\nλ"
         );
         assert!(answer("lost marker").is_err());
-    }
-    #[test]
-    fn editing_multiline_unicode() {
-        let mut b = Buffer::new("αβ\nx".into());
-        b.vertical(false);
-        b.backspace();
-        assert_eq!(b.value, "β\nx");
-        b.end();
-        b.vertical(true);
-        b.insert("y");
-        assert_eq!(b.value, "β\nxy");
     }
 }
