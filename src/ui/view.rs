@@ -266,7 +266,9 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
                 Style::default().fg(Color::LightGreen),
             ));
         }
-        lines.push(Line::raw(""));
+        if i < last || read || !app.feedback.is_empty() {
+            lines.push(Line::raw(""));
+        }
     }
     if read {
         lines.push(Line::raw(app.lesson().reference.clone()));
@@ -330,12 +332,14 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         app.scroll = (start as u16).min(max);
     }
     app.scroll = app.scroll.min(max);
-    f.render_widget(
-        Paragraph::new(rows)
-            .scroll((app.scroll, 0))
-            .block(panel(title)),
-        regions[0],
-    );
+    let mut content = inner;
+    if !read {
+        let visible_rows = rows.len().min(inner.height as usize) as u16;
+        content.y += inner.height - visible_rows;
+        content.height = visible_rows;
+    }
+    f.render_widget(panel(title), regions[0]);
+    f.render_widget(Paragraph::new(rows).scroll((app.scroll, 0)), content);
     if read {
         return;
     }

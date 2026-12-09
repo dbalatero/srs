@@ -19,3 +19,4 @@
 - Compose inline change and delete commands with the supported motions. Repeating an operator acts on a whole line; changing opens Insert mode at the replacement site.
 - Use Catppuccin Mocha truecolor syntax highlighting for course code and the inline editor.
 - Show the Vim mode as a square bracketed badge in the answer header, with Mocha Blue for Normal and Green for Insert.
+- Bottom-align short study questions above the answer box. Longer questions fill the panel and scroll from the active step.
