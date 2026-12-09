@@ -21,13 +21,26 @@ fn panel(title: impl Into<String>) -> Block<'static> {
         .border_style(Style::default().fg(Color::DarkGray))
         .title(Span::styled(format!(" {} ", title.into()), strong(DIM)))
 }
+// Catppuccin Mocha · https://catppuccin.com/palette/
+mod mocha {
+    use super::Color;
+    pub(super) const MAUVE: Color = Color::Rgb(203, 166, 247);
+    pub(super) const GREEN: Color = Color::Rgb(166, 227, 161);
+    pub(super) const PEACH: Color = Color::Rgb(250, 179, 135);
+    pub(super) const YELLOW: Color = Color::Rgb(249, 226, 175);
+    pub(super) const BLUE: Color = Color::Rgb(137, 180, 250);
+    pub(super) const SKY: Color = Color::Rgb(137, 220, 235);
+    pub(super) const TEXT: Color = Color::Rgb(205, 214, 244);
+    pub(super) const OVERLAY_2: Color = Color::Rgb(147, 153, 178);
+}
+
 fn pieces(source: &str) -> Line<'static> {
     let mut spans = Vec::new();
     let mut rest = source;
     while !rest.is_empty() {
         let c = rest.chars().next().unwrap();
         let (len, color) = if rest.starts_with("//") {
-            (rest.len(), Color::DarkGray)
+            (rest.len(), mocha::OVERLAY_2)
         } else if c == '"' || c == '\'' || c == '`' {
             let mut end = c.len_utf8();
             let mut escape = false;
@@ -38,7 +51,7 @@ fn pieces(source: &str) -> Line<'static> {
                 }
                 escape = ch == '\\' && !escape;
             }
-            (end, Color::LightGreen)
+            (end, mocha::GREEN)
         } else if c.is_alphanumeric() || c == '_' {
             let n = rest
                 .find(|ch: char| !ch.is_alphanumeric() && ch != '_')
@@ -48,15 +61,24 @@ fn pieces(source: &str) -> Line<'static> {
                 "let" | "mut" | "fn" | "return" | "match" | "if" | "else" | "for" | "in"
                 | "while" | "struct" | "enum" | "impl" | "trait" | "async" | "await" | "move"
                 | "use" | "pub" | "as" | "dyn" | "where" | "type" | "unsafe" | "const"
-                | "function" | "new" | "class" => Color::LightMagenta,
-                "true" | "false" | "null" | "undefined" => Color::LightYellow,
-                _ if c.is_numeric() => Color::LightYellow,
-                _ if c.is_uppercase() => Color::LightBlue,
-                _ => Color::Reset,
+                | "function" | "new" | "class" => mocha::MAUVE,
+                "true" | "false" | "null" | "undefined" => mocha::PEACH,
+                "bool" | "char" | "str" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize"
+                | "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "f32" | "f64" => mocha::YELLOW,
+                _ if c.is_numeric() => mocha::PEACH,
+                _ if c.is_uppercase() => mocha::YELLOW,
+                _ if rest[n..].trim_start().starts_with('(')
+                    || rest[n..].starts_with('!') && !rest[n..].starts_with("!=") =>
+                {
+                    mocha::BLUE
+                }
+                _ => mocha::TEXT,
             };
             (n, col)
+        } else if "+-*/%=<>!&|^?".contains(c) {
+            (c.len_utf8(), mocha::SKY)
         } else {
-            (c.len_utf8(), Color::Reset)
+            (c.len_utf8(), mocha::TEXT)
         };
         spans.push(Span::styled(
             rest[..len].to_string(),

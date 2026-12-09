@@ -17,3 +17,4 @@
 - Provide a small Vim-style Normal mode inside the existing multiline answer buffer. A quick jk enters Normal mode, the panel shows the mode, and app-level shortcuts remain available.
 - Pair demo predictions with repairs that reuse the same concept. The functions demo moves from evaluating a tuple comparison to declaring the input and output types of that comparison.
 - Compose inline change and delete commands with the supported motions. Repeating an operator acts on a whole line; changing opens Insert mode at the replacement site.
+- Use Catppuccin Mocha truecolor syntax highlighting for course code and the inline editor.
