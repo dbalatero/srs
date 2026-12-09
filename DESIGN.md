@@ -30,3 +30,4 @@
 - Ctrl-T opens Codex on any screen. Active cards provide hints using the current draft and the latest failed submission with its diagnostic, even after edits. Catalog and outline views supply the selected course or lesson. Keep plain c as a shortcut on solved cards.
 - In the shortcut footer, use Mocha Yellow for key combinations and the existing neutral color for action descriptions.
 - Use SRS as the application name and header, and `srs` for the CLI, Nix package, and XDG application directories.
+- Host the Homebrew tap in the application repository. Build from `main` and keep Rust and Node as runtime dependencies for grading.

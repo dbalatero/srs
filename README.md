@@ -59,6 +59,18 @@ style = "dimmed cyan"
 
 Starship's default prompt includes custom modules. For a custom prompt layout, add `${custom.review}` to its format string.
 
+## Install with Homebrew
+
+Tap this repository by URL and install the CLI from `main`:
+
+```sh
+brew tap dbalatero/srs https://github.com/dbalatero/srs.git
+brew install --HEAD dbalatero/srs/srs
+srs demo
+```
+
+The formula installs Rust and Node to grade exercises in both languages. To pick up newer commits, run `brew upgrade --fetch-HEAD dbalatero/srs/srs`.
+
 ## Install with Nix
 
 From this checkout, run `nix run . -- demo` to try the packaged demo, or `nix profile install .` to install the CLI. The flake includes the Rust compiler, linker, and Node. It exposes packages for Apple Silicon macOS and x86-64 and ARM64 Linux.
