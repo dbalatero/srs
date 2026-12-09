@@ -1,0 +1,422 @@
+version = 1
+id = "rust-in-practice"
+title = "Rust in practice"
+lang = "rust"
+
+[[lessons]]
+id = "ownership"
+title = "Moves and copies"
+intro = "A String owns a heap allocation. Assigning it to another binding moves that ownership. Small integers implement Copy, so reading one by value leaves the old binding available."
+reference = "https://doc.rust-lang.org/book/ch04-01-what-is-ownership.html"
+requires = []
+
+[lessons.setups]
+ticket = 'let ticket = String::from("A4");'
+
+[[lessons.cards]]
+id = "copy"
+prompt = "Which values survive the reassignment?"
+setup = "let mut a = 7;\nlet b = a;"
+code = "a += 1;\n(a, b)"
+explanation = "b received its own copy of 7."
+solution = "(8, 7)"
+
+[[lessons.cards]]
+id = "move"
+prompt = "What happens when this block uses the original name?"
+use_setup = "ticket"
+code = "let next = ticket;\n(ticket.len(), next.len())"
+explanation = "The assignment moved ticket into next. Reading ticket again fails at compile time."
+compile_error = true
+
+[[lessons.cards]]
+id = "borrow-ticket"
+prompt = "Can the ticket still be read after taking a shared reference?"
+use_setup = "ticket"
+code = "let next = &ticket;\n(ticket.len(), next.len())"
+solution = "(2, 2)"
+explanation = "Borrowing leaves ticket in place. Both names can read the same two bytes."
+
+[[lessons.cards]]
+id = "duplicate"
+prompt = "Make an independent backup before adding a digit."
+code = "let mut tag = String::from(\"A\");\nlet backup = tag;\ntag.push('4');"
+explanation = "Cloning gives backup its own allocation and leaves tag available for mutation."
+solution = "let mut tag = String::from(\"A\");\nlet backup = tag.clone();\ntag.push('4');"
+kind = "repair"
+check = "assert_eq!(backup, \"A\");\nassert_eq!(tag, \"A4\");"
+
+[[lessons]]
+id = "borrows"
+title = "Borrowing and slices"
+intro = "Borrowing lets a function use a value while its caller keeps ownership. A string slice borrows a byte range whose endpoints must fall on UTF-8 character boundaries."
+reference = "https://doc.rust-lang.org/book/ch04-03-slices.html"
+requires = ["ownership"]
+
+[[lessons.cards]]
+id = "length"
+prompt = "Which lengths do these two views report?"
+setup = "let word = String::from(\"café\");"
+code = "(word.len(), word[..3].len())"
+explanation = "é occupies two bytes. The prefix caf occupies three."
+solution = "(5, 3)"
+
+[[lessons.cards]]
+id = "prefix"
+prompt = "Return the segment before the first slash, borrowing the original text."
+code = "fn first(path: &str) -> &str {\n    path\n}"
+explanation = "The iterator yields slices tied to the input lifetime."
+solution = "fn first(path: &str) -> &str {\n    path.split('/').next().unwrap()\n}"
+kind = "repair"
+check = "assert_eq!(first(\"src/main.rs\"), \"src\");\nassert_eq!(first(\"README\"), \"README\");"
+
+[[lessons]]
+id = "types"
+title = "Methods, enums, and matching"
+intro = "A method can borrow its receiver. A match can then destructure the value it returns, including the payload of Some."
+reference = "https://doc.rust-lang.org/book/ch06-02-match.html"
+requires = ["borrows"]
+
+[[lessons.cards]]
+id = "method"
+prompt = "What value comes out of this match?"
+setup = "struct Gauge(u8);\nimpl Gauge {\n    fn reading(&self) -> Option<u8> { Some(self.0) }\n}"
+code = "match Gauge(3).reading() {\n    Some(n) if n > 2 => n * 2,\n    _ => 0,\n}"
+explanation = "The guard accepts 3 and the first arm doubles it."
+solution = "6"
+
+[[lessons.cards]]
+id = "fallback"
+prompt = "Return the inner value, using 10 only when the reading is absent."
+code = "fn reading(x: Option<u8>) -> u8 { 10 }"
+explanation = "Some(0) is present and must stay zero."
+solution = "fn reading(x: Option<u8>) -> u8 { x.unwrap_or(10) }"
+kind = "repair"
+check = "assert_eq!(reading(Some(0)), 0);\nassert_eq!(reading(None), 10);"
+
+[[lessons]]
+id = "collections"
+title = "Collections and entries"
+intro = "Vec stores ordered elements. HashMap::entry gives access to a slot whether its key already exists or still needs a value."
+reference = "https://doc.rust-lang.org/book/ch08-03-hash-maps.html"
+requires = ["types"]
+
+[[lessons.cards]]
+id = "pop"
+prompt = "What does the second pop return?"
+setup = "let mut jobs = vec![4, 9];"
+code = "jobs.pop();\njobs.pop()"
+explanation = "Each pop removes the current last element."
+solution = "Some(4)"
+
+[[lessons.cards]]
+id = "entry"
+prompt = "What count is stored for red?"
+setup = "let mut counts = std::collections::HashMap::<&str, i32>::new();"
+code = "for word in [\"red\", \"blue\", \"red\"] {\n    *counts.entry(word).or_insert(0) += 1;\n}\ncounts[\"red\"]"
+explanation = "or_insert initializes an absent count, then the increment updates that slot."
+solution = "2"
+
+[[lessons]]
+id = "errors"
+title = "Recoverable errors"
+intro = "Result carries either a success value or an error. The ? operator returns early on Err. map transforms the success branch while retaining the error type."
+reference = "https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html"
+requires = ["types"]
+
+[[lessons.cards]]
+id = "map"
+prompt = "Which branch reaches the caller?"
+setup = "let input: Result<i32, &str> = Err(\"missing\");"
+code = "input.map(|n| n + 1)"
+explanation = "The closure only runs for Ok."
+solution = "Err::<i32, &str>(\"missing\")"
+
+[[lessons.cards]]
+id = "propagate"
+prompt = "Propagate a parse error and double valid inputs."
+code = "fn twice(s: &str) -> Result<i32, std::num::ParseIntError> {\n    Ok(s.parse::<i32>().unwrap() * 2)\n}"
+explanation = "The question mark returns the parse error through the function result."
+solution = "fn twice(s: &str) -> Result<i32, std::num::ParseIntError> {\n    Ok(s.parse::<i32>()? * 2)\n}"
+kind = "repair"
+check = "assert_eq!(twice(\"6\").unwrap(), 12);\nassert!(twice(\"x\").is_err());"
+
+[[lessons]]
+id = "traits"
+title = "Generic bounds and lifetimes"
+intro = "A trait bound specifies operations available on a generic type. A lifetime parameter can express that either of two borrowed inputs might supply the returned reference."
+reference = "https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html"
+requires = ["borrows"]
+
+[[lessons.cards]]
+id = "bound"
+prompt = "What does the generic comparison choose?"
+setup = "fn larger<T: Ord>(a: T, b: T) -> T {\n    if a > b { a } else { b }\n}"
+code = "larger(\"z\", \"aa\")"
+explanation = "String slices use lexicographic ordering."
+solution = "\"z\""
+
+[[lessons.cards]]
+id = "lifetime"
+prompt = "Fix the signature so the longer input can be returned by reference. Keep the first input on ties."
+code = "fn longest(a: &str, b: &str) -> &str {\n    if a.len() >= b.len() { a } else { b }\n}"
+explanation = "The shared lifetime limits use of the result to the overlap of the two input borrows."
+solution = "fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {\n    if a.len() >= b.len() { a } else { b }\n}"
+kind = "repair"
+check = "assert_eq!(longest(\"ab\", \"xy\"), \"ab\");\nassert_eq!(longest(\"a\", \"long\"), \"long\");"
+
+[[lessons]]
+id = "tests"
+title = "Writing focused checks"
+intro = "An assertion checks an observable contract. Exercise a boundary case and a typical case so an implementation cannot pass by always returning the same answer."
+reference = "https://doc.rust-lang.org/book/ch11-01-writing-tests.html"
+requires = ["types"]
+
+[[lessons.cards]]
+id = "empty"
+prompt = "What value does this successful assertion expression produce?"
+code = "assert_eq!([1, 2].len(), 2)"
+explanation = "A successful assertion evaluates to unit."
+solution = "()"
+
+[[lessons.cards]]
+id = "boundary"
+prompt = "Write assertions in verify that accept a correct is_even and reject an implementation that always returns true."
+code = "fn verify(is_even: fn(i32) -> bool) {\n    assert!(is_even(2));\n}"
+explanation = "An odd input exposes the constant implementation."
+solution = "fn verify(is_even: fn(i32) -> bool) {\n    assert!(is_even(2));\n    assert!(!is_even(3));\n}"
+kind = "repair"
+check = "verify(|x| x % 2 == 0);\nassert!(std::panic::catch_unwind(|| verify(|_| true)).is_err());"
+
+[[lessons]]
+id = "iterators"
+title = "Closures and lazy iterators"
+intro = "Iterator adapters describe work. Consumers such as next, collect and sum drive that work. A closure can borrow or own the values it captures."
+reference = "https://doc.rust-lang.org/book/ch13-02-iterators.html"
+requires = ["collections"]
+
+[[lessons.cards]]
+id = "next"
+prompt = "Which two items do successive calls produce?"
+setup = "let scale = 3;\nlet mut it = (1..5).filter(|n| n % 2 == 0).map(|n| n * scale);"
+code = "(it.next(), it.next())"
+explanation = "The filter keeps 2 and 4, and map multiplies each by the captured scale."
+solution = "(Some(6), Some(12))"
+
+[[lessons.cards]]
+id = "sum"
+prompt = "Sum only the positive values, preserving the input slice."
+code = "fn positive(xs: &[i32]) -> i32 {\n    xs.iter().sum()\n}"
+explanation = "copied yields integers and filter keeps just the positive ones."
+solution = "fn positive(xs: &[i32]) -> i32 {\n    xs.iter().copied().filter(|&n| n > 0).sum()\n}"
+kind = "repair"
+check = "assert_eq!(positive(&[-3, 0, 2, 5]), 7);\nassert_eq!(positive(&[]), 0);"
+[[lessons]]
+id = "shared-ownership"
+title = "Sharing one allocation"
+requires = ["iterators"]
+reference = "https://doc.rust-lang.org/book/ch15-04-rc.html"
+intro = "Rc gives several owners access to one allocation on a single thread. Cloning an Rc increments the strong count. Dropping the last strong owner drops the value."
+
+[[lessons.cards]]
+id = "scope"
+prompt = "How many strong owners exist at the final expression?"
+setup = """
+use std::rc::Rc;
+let label = Rc::new(String::from("station"));
+let spare = Rc::clone(&label);"""
+code = """
+{
+    let temporary = Rc::clone(&spare);
+}
+Rc::strong_count(&label)"""
+solution = "2"
+explanation = "label and spare survive the inner block. temporary drops at the closing brace."
+
+[[lessons.cards]]
+id = "edit-shared"
+kind = "repair"
+prompt = "Increment the shared score so that both owners observe the change."
+setup = """
+use std::cell::RefCell;
+use std::rc::Rc;
+let score = Rc::new(RefCell::new(7));
+let display = Rc::clone(&score);"""
+code = "let mut local = *score.borrow();\nlocal += 1;"
+solution = "*score.borrow_mut() += 1;"
+check = "assert_eq!(*score.borrow(), 8);\nassert_eq!(*display.borrow(), 8);"
+explanation = "Reading the integer into local makes a copy. borrow_mut gives temporary exclusive access to the integer in the shared cell."
+
+[[lessons]]
+id = "threads"
+title = "Moving work between threads"
+requires = ["shared-ownership"]
+reference = "https://doc.rust-lang.org/book/ch16-02-message-passing.html"
+intro = "A thread can take ownership of its inputs. A channel transfers values back to the receiving thread. The receiver's iterator ends once all senders drop."
+
+[[lessons.cards]]
+id = "channel"
+prompt = "What total does the receiver compute?"
+setup = "use std::{sync::mpsc, thread};\nlet (tx, rx) = mpsc::channel::<i32>();"
+code = """
+let worker = thread::spawn(move || {
+    for n in [2, 5] { tx.send(n * 2).unwrap(); }
+});
+worker.join().unwrap();
+rx.into_iter().sum::<i32>()"""
+solution = "14"
+explanation = "The worker sends 4 and 10. Its captured sender drops when the thread returns, so iteration finishes after both values."
+
+[[lessons.cards]]
+id = "capture"
+kind = "repair"
+prompt = "Give the worker ownership of the names and return their combined byte length."
+setup = 'let names = vec![String::from("kit"), String::from("otter")];'
+code = "let worker = std::thread::spawn(|| names.iter().map(String::len).sum::<usize>());"
+solution = "let worker = std::thread::spawn(move || names.iter().map(String::len).sum::<usize>());"
+check = "assert_eq!(worker.join().unwrap(), 8);"
+explanation = "A spawned thread may outlive the scope that created it. move transfers the vector into the closure."
+
+[[lessons]]
+id = "futures"
+title = "When a future runs"
+requires = ["threads"]
+reference = "https://doc.rust-lang.org/book/ch17-01-futures-and-syntax.html"
+intro = "Calling an async function builds a future. Polling the future drives its body. An await expression drives another future and yields its completed value."
+
+[[lessons.cards]]
+id = "lazy"
+prompt = "What is the counter after the future is created and dropped?"
+setup = "let counter = std::cell::Cell::new(3);"
+code = """
+let job = async { counter.set(counter.get() + 1); };
+drop(job);
+counter.get()"""
+solution = "3"
+explanation = "No one polled job, so the assignment inside its body never ran."
+
+[[lessons.cards]]
+id = "await-value"
+kind = "repair"
+prompt = "Make doubled produce twice the value returned by read. Both futures can finish on their first poll."
+setup = "async fn read() -> i32 { 6 }"
+code = "async fn doubled() -> i32 { read() * 2 }"
+solution = "async fn doubled() -> i32 { read().await * 2 }"
+check = """
+use std::{future::Future, task::{Context, Poll, Waker}};
+let mut task = std::pin::pin!(doubled());
+let mut cx = Context::from_waker(Waker::noop());
+assert_eq!(task.as_mut().poll(&mut cx), Poll::Ready(12));"""
+explanation = "read() produces a future. Inside doubled, read().await yields the integer needed for multiplication."
+
+[[lessons]]
+id = "trait-objects"
+title = "Different types behind one interface"
+requires = ["iterators"]
+reference = "https://doc.rust-lang.org/book/ch18-02-trait-objects.html"
+intro = "A reference to dyn Trait can point to any type implementing that trait. Calling a trait method dispatches to the implementation for the value behind the reference."
+
+[[lessons.cards]]
+id = "dispatch"
+prompt = "Which pair of costs is computed?"
+setup = """
+trait Cost { fn cost(&self) -> i32; }
+struct Flat(i32);
+struct Pair(i32);
+impl Cost for Flat { fn cost(&self) -> i32 { self.0 } }
+impl Cost for Pair { fn cost(&self) -> i32 { self.0 * 2 } }
+let basket: [&dyn Cost; 2] = [&Pair(3), &Flat(3)];"""
+code = "(basket[0].cost(), basket[1].cost())"
+solution = "(6, 3)"
+explanation = "Both references have the same static type. Their targets select Pair::cost and Flat::cost respectively."
+
+[[lessons.cards]]
+id = "heterogeneous"
+kind = "repair"
+prompt = "Change the return type so this function can return either kind of message."
+setup = "use std::fmt::Display;"
+code = """
+fn message(text: bool) -> Box<impl Display> {
+    if text { Box::new("ready") } else { Box::new(17) }
+}"""
+solution = """
+fn message(text: bool) -> Box<dyn Display> {
+    if text { Box::new("ready") } else { Box::new(17) }
+}"""
+check = 'assert_eq!(message(true).to_string(), "ready"); assert_eq!(message(false).to_string(), "17");'
+explanation = "impl Display in the return type requires a single concrete type. Box<dyn Display> can own either value."
+
+[[lessons]]
+id = "patterns"
+title = "Matching shape and value"
+requires = ["iterators"]
+reference = "https://doc.rust-lang.org/book/ch19-03-pattern-syntax.html"
+intro = "Patterns unpack data as they select a match arm. A guard adds a condition after the shape matches. Rust considers arms in source order."
+
+[[lessons.cards]]
+id = "range-bind"
+prompt = "What pair does this pattern return?"
+setup = "let entries = [4, 13, 7];"
+code = """
+match entries {
+    [first, middle @ 10..=20, _] if first < middle => (first, middle),
+    _ => (0, 0),
+}"""
+solution = "(4, 13)"
+explanation = "The range accepts 13, @ binds that number to middle, and the guard accepts 4 < 13."
+
+[[lessons.cards]]
+id = "ends"
+kind = "repair"
+prompt = "Return the first and last elements of any slice with at least two elements."
+code = """
+fn ends(xs: &[i32]) -> Option<(i32, i32)> {
+    match xs {
+        [a, b] => Some((*a, *b)),
+        _ => None,
+    }
+}"""
+solution = """
+fn ends(xs: &[i32]) -> Option<(i32, i32)> {
+    match xs {
+        [a, .., b] => Some((*a, *b)),
+        _ => None,
+    }
+}"""
+check = "assert_eq!(ends(&[4, 8, 7]), Some((4, 7)));\nassert_eq!(ends(&[4, 7]), Some((4, 7)));\nassert_eq!(ends(&[4]), None);"
+explanation = "The two end bindings consume one element each. The rest pattern matches any number of elements between them."
+
+[[lessons]]
+id = "advanced-traits"
+title = "Associated types and operators"
+requires = ["trait-objects"]
+reference = "https://doc.rust-lang.org/book/ch20-02-advanced-traits.html"
+intro = "An associated type names a type selected by a trait implementation. The Add trait uses its Output associated type as the return type of the + operator."
+
+[[lessons.cards]]
+id = "output"
+prompt = "What is the final value when the addition produces a different type?"
+setup = """
+struct Miles(i32);
+impl std::ops::Add for Miles {
+    type Output = i32;
+    fn add(self, rhs: Miles) -> i32 { self.0 + rhs.0 }
+}"""
+code = "(Miles(4) + Miles(5)) * 2"
+solution = "18"
+explanation = "The call to Add::add produces the integer 9. Multiplication is then ordinary integer multiplication."
+
+[[lessons.cards]]
+id = "qualified"
+kind = "repair"
+prompt = "Use the price from the Retail trait, even though Wholesale also defines price."
+setup = """
+struct Ticket;
+trait Retail { fn price(&self) -> i32; }
+trait Wholesale { fn price(&self) -> i32; }
+impl Retail for Ticket { fn price(&self) -> i32 { 20 } }
+impl Wholesale for Ticket { fn price(&self) -> i32 { 12 } }"""
+code = "fn posted(t: &Ticket) -> i32 { t.price() }"
+solution = "fn posted(t: &Ticket) -> i32 { Retail::price(t) }"
+check = "assert_eq!(posted(&Ticket), 20);"
+explanation = "Trait-qualified syntax chooses which price implementation receives the ticket."

@@ -1,1 +1,54 @@
+# Execute Rust
 
+Learn Rust in a terminal by predicting what short programs evaluate to and repairing code. The course starts with ownership and borrowing, then branches into collections, error handling, traits, iterators, concurrency, and other topics from [The Rust Programming Language](https://doc.rust-lang.org/book/). A small JavaScript course teaches array transformations using the same interface.
+
+## Try a demo
+
+Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` after installation. You'll enter a two-question Rust lesson on adding a point to a score. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
+
+## Play
+
+From this checkout, run `cargo run --release --locked`. You'll need a Rust 2024 toolchain with a system linker. Install Node if you want to play the JavaScript lesson. Once the application is built, studying works offline.
+
+Use the arrow keys and Enter to open a course and an unlocked lesson. Type an expression for a prediction or edit the starter for a repair. Run with **Ctrl-R**. An equivalent expression counts, so you can answer with `(1 + 2, false)` when the result is `(3, false)`. Use **Ctrl-P** to predict a compilation error. **Ctrl-G** reveals the author’s answer. Ctrl-U and Ctrl-D scroll through the lesson and feedback.
+
+**Ctrl-E** opens the current draft in `$EDITOR` (`vi` by default). The prompt and example appear as comments. Keep the answer marker, edit below it, then save and exit to submit. Esc cancels an active run or returns to the course. Ctrl-C exits.
+
+You can start two new lessons each local calendar day across all courses. You can always resume a started lesson, review due questions, or browse a completed lesson. New starts unlock at local midnight.
+
+A miss keeps the card and your draft open for unlimited retries. After solving, press Enter for the displayed interval or T to review tomorrow. Returning to a completed lesson opens a reference view. Quitting with an unfinished card or a pending scheduling choice saves your place.
+
+## Local files
+
+Progress and review history live in `$XDG_DATA_HOME/execute-rust/progress.sqlite3`, defaulting to `~/.local/share/execute-rust/progress.sqlite3`. Back up this database to keep your history. Reference compilation checks use `$XDG_CACHE_HOME/execute-rust/`, defaulting to `~/.cache/execute-rust/`.
+
+## Author a course
+
+Use [the JavaScript lesson](courses/javascript/course.toml) as a small complete example, or see [the Rust course](courses/rust/course.toml) for reusable setup and compile-error predictions. Run either command with a course file or a directory containing `course.toml`.
+
+```sh
+cargo run -- check-course courses/rust
+cargo run -- study courses/rust
+```
+
+Each version 1 manifest has a stable course ID, language, title, and ordered lessons. Put prerequisites before the lessons that require them. Keep course, lesson, and card IDs stable across edits because together they identify saved progress. Each lesson has an introduction, reference link, and ordered cards. Define named snippets in `[lessons.setups]` and reference one via `use_setup` on a card. Its optional `setup` follows the shared snippet.
+
+- **Prediction** cards contain a prompt, code, solution expression, and explanation. Each run evaluates the reference and the answer with independent setup. Rust answers use equality and debug formatting. JavaScript uses Node’s deep strict equality. Choose deterministic expressions. For an intentional Rust compilation failure, set `compile_error = true` and omit the solution.
+- **Repair** cards add `kind = "repair"` and `check`. Supply a failing starter in `code`, a working replacement in `solution`, and assertions in `check`. Rust uses the standard library and JavaScript checks can use Node’s strict assertion module as `assert`.
+
+Courses and submissions execute as local programs with your account’s permissions. Use trusted course files. To run the regression tests and grade every bundled exercise, use `cargo test --locked` and `cargo run --locked -- check-course`.
+
+## Starship badge
+
+`execute-rust badge` prints a small ◌ when a review is due and stays silent otherwise. It checks the existing database read-only. With the binary on your PATH, add this to `~/.config/starship.toml`:
+
+```toml
+[custom.review]
+when = true
+shell = ["sh"]
+command = "exec execute-rust badge"
+format = "([$output]($style) )"
+style = "dimmed cyan"
+```
+
+Starship's default prompt includes custom modules. For a custom prompt layout, add `${custom.review}` to its format string.

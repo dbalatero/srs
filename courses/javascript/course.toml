@@ -1,0 +1,28 @@
+version = 1
+id = "js-arrays"
+title = "JavaScript · Array transformations"
+lang = "javascript"
+
+[[lessons]]
+id = "map"
+title = "Transforming arrays"
+intro = "map calls your function once per element and collects its return values into a new array. The callback receives the current element and its index."
+reference = "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map"
+requires = []
+
+[[lessons.cards]]
+id = "values"
+prompt = "What array does map return?"
+setup = "const seats = [4, 7, 3];"
+code = "seats.map((count, index) => count + index)"
+explanation = "Indices start at zero, so the three additions are 0, 1, and 2."
+solution = "[4, 8, 5]"
+
+[[lessons.cards]]
+id = "callback"
+prompt = "Make double return an array with each input doubled."
+code = "function double(xs) {\n  return xs.map(x => { x * 2 });\n}"
+explanation = "An arrow function with a block needs an explicit return. An expression body returns its value."
+solution = "function double(xs) {\n  return xs.map(x => x * 2);\n}"
+kind = "repair"
+check = "assert.deepEqual(double([3, -1]), [6, -2]);\nassert.deepEqual(double([]), []);"

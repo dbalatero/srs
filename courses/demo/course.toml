@@ -1,0 +1,27 @@
+version = 1
+id = "demo"
+title = "Rust playground · demo"
+lang = "rust"
+
+[[lessons]]
+id = "score"
+title = "Keep score"
+intro = "Try both kinds of exercise. Progress in this demo disappears when you quit. In Rust, a block evaluates to its last expression."
+reference = "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html"
+
+[[lessons.cards]]
+id = "predict"
+prompt = "You start with two points and earn one more. What is the final score? Type your prediction, then press Ctrl-R."
+setup = "let score = 2;"
+code = "score + 1"
+solution = "3"
+explanation = "The final expression adds one to two. Either 3 or an expression like 2 + 1 works."
+
+[[lessons.cards]]
+id = "repair"
+kind = "repair"
+prompt = "A win should add one point. Change the function so the checks pass."
+code = "fn win(score: i32) -> i32 {\n    score - 1\n}"
+solution = "fn win(score: i32) -> i32 {\n    score + 1\n}"
+check = "assert_eq!(win(2), 3);\nassert_eq!(win(0), 1);"
+explanation = "The function returns the value of score + 1. You can restart the demo any time to try another answer."

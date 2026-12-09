@@ -1,1 +1,15 @@
+# Design decisions
 
+## 2026-12-09 · First release
+
+- Build an offline Rust terminal application. Use Ratatui and Crossterm for interactive input and syntax highlighting. The course catalog suggests due reviews and offers a prerequisite-based lesson outline.
+- Represent courses as versioned TOML with stable identifiers, short explanatory steps, and self-contained exercises. Resolve shared setup when loading a course so a card plays identically in lessons and review.
+- Teach Rust from ownership onward using original exercises based on selected Rust Book topics through chapter 20. Keep structs and enums brief and omit chapters 1–3, chapter 7, and large projects. Ship one JavaScript lesson to exercise both card types through another backend.
+- Grade predictions as equivalent expressions in the course language. Offer a separate compilation-error prediction. Grade repairs with executable assertions. Run Rust and Node subprocesses on background workers and cancel obsolete submissions.
+- Provide an external editor round trip for both card types. Include context as comments, accept editor arguments, and import the marked answer after a successful exit.
+- Allow unlimited retries. Misses and reveals preserve the draft and schedule. On success, the learner chooses the normal interval or tomorrow. Normal intervals advance through 1, 3, 7, 14, 30, and 60 days. Choosing tomorrow retains the current step.
+- Store the learning record under XDG data and disposable runner artifacts under XDG cache. Commit scheduling decisions and review history together. Persist drafts and pending scheduling choices across restarts.
+- Use laptop-friendly letter shortcuts for every study action. Ctrl-R runs, Ctrl-E opens the editor, Ctrl-G reveals the answer, Ctrl-P predicts a compiler error, and Ctrl-U/D scroll.
+- Open the two-card Rust demo directly with a fresh in-memory store. It uses the normal grading and review choices and never opens the learner's progress database.
+- Admit two new lesson starts per local calendar day across courses. Record starts with their first drafts atomically and grandfather existing lessons. Resumes, reviews, and reference browsing stay available at the limit.
+- Serve the Starship badge with a single indexed, read-only due-card query, returning an empty prompt segment when nothing is due or the database is busy.
