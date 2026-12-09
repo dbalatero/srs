@@ -302,6 +302,11 @@ impl App<'_> {
                 }
             }
         }
+        // Also settle a saved one-day choice when resuming an older session.
+        if self.screen == Screen::Study && self.current().pending && self.current().next_days() == 1
+        {
+            self.schedule(false)?;
+        }
         Ok(())
     }
     fn changed(&mut self) -> Res<()> {

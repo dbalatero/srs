@@ -22,7 +22,7 @@ Press **Ctrl-T** anywhere to ask Codex about the current card, lesson, or course
 
 The tutor suggests a pause after two new lessons each local calendar day across all courses. To keep going, highlight an available lesson marked **tomorrow** and press **n** to start it now. Each additional start is a separate choice. You can always resume a started lesson, review due questions, or browse a completed lesson. New starts unlock at local midnight.
 
-A miss keeps the card and your draft open for unlimited retries. After solving, press Enter for the displayed interval or T to review tomorrow. Returning to a completed lesson opens a reference view. Quitting with an unfinished card or a pending scheduling choice saves your place.
+A miss keeps the card and your draft open for unlimited retries. Solving a new card schedules it for tomorrow and advances automatically. On later reviews, press Enter for the displayed interval or T to review tomorrow. Returning to a completed lesson opens a reference view. Quitting with an unfinished card or a pending scheduling choice saves your place.
 
 ## Local files
 
