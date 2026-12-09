@@ -15,3 +15,4 @@
 # Course authoring
 
 - Make the requested repair exercise the concept the lesson teaches. For a lesson on Rust functions, have learners reason about parameters, return types, or how callers use the function.
+- Prefer several short cards per Rust lesson. Give each card one result to predict, one compiler rule to recognize, or one focused edit. Revisit a Book example’s underlying idea by changing a single detail, and include the setup needed for standalone review.

@@ -23,6 +23,18 @@ explanation = "b received its own copy of 7."
 solution = "(8, 7)"
 
 [[lessons.cards]]
+id = "copy-pair"
+title = "Copying a pair"
+prompt = "What are the current coordinates and the saved coordinates?"
+setup = "let mut point = (2, 5);"
+code = """
+let snapshot = point;
+point.0 = 8;
+(point, snapshot)"""
+solution = "((8, 5), (2, 5))"
+explanation = "Both fields implement Copy, so the tuple does too. Updating the first coordinate leaves the snapshot intact."
+
+[[lessons.cards]]
 id = "move"
 title = "The original binding"
 prompt = "What happens when this block uses the original name?"
@@ -32,13 +44,63 @@ explanation = "The assignment moved ticket into next. Reading ticket again fails
 compile_error = true
 
 [[lessons.cards]]
+id = "pass-by-value"
+title = "Handing a ticket to a function"
+prompt = "Can the caller read this ticket after stamp returns?"
+setup = """
+fn stamp(mut ticket: String) { ticket.push('!'); }
+let ticket = String::from("B7");"""
+code = """
+stamp(ticket);
+ticket.len()"""
+compile_error = true
+explanation = "Passing a String by value transfers ownership into the parameter. The parameter is dropped when stamp returns."
+
+[[lessons.cards]]
+id = "return-owner"
+title = "Returning the stamped ticket"
+prompt = "This version hands ownership back. How many bytes are in the returned ticket?"
+setup = """
+fn stamp(mut ticket: String) -> String {
+    ticket.push('!');
+    ticket
+}
+let ticket = String::from("B7");"""
+code = """
+let stamped = stamp(ticket);
+stamped.len()"""
+solution = "3"
+explanation = "The function appends one ASCII byte, then moves the String into its return value. The stamped binding takes ownership."
+
+[[lessons.cards]]
 id = "borrow-ticket"
 title = "Borrowing the ticket"
-prompt = "Can the ticket still be read after taking a shared reference?"
+prompt = "What lengths do the owner and its shared reference report?"
 use_setup = "ticket"
 code = "let next = &ticket;\n(ticket.len(), next.len())"
 solution = "(2, 2)"
 explanation = "Borrowing leaves ticket in place. Both names can read the same two bytes."
+
+[[lessons.cards]]
+id = "read-without-taking"
+title = "Read a label twice"
+kind = "repair"
+prompt = "Change the parameter and calls so width only borrows the label. Both calls must use the same String."
+code = """
+fn width(label: String) -> usize { label.len() }
+let label = String::from("AB");
+let a = width(label);
+let b = width(label);"""
+solution = """
+fn width(label: &str) -> usize { label.len() }
+let label = String::from("AB");
+let a = width(&label);
+let b = width(&label);"""
+check = """
+assert_eq!((a, b), (2, 2));
+assert_eq!(width(&label), 2);
+assert_eq!(width("longer"), 6);"""
+explanation = "A shared string slice lets width inspect the text. The caller keeps the String for both measurements."
 
 [[lessons.cards]]
 id = "duplicate"
@@ -58,6 +120,74 @@ reference = "https://doc.rust-lang.org/book/ch04-03-slices.html"
 requires = ["ownership"]
 
 [[lessons.cards]]
+id = "shared-views"
+title = "Two shared views"
+prompt = "What lengths do the two shared references report?"
+setup = "let label = String::from(\"ZEN\");"
+code = """
+let first = &label;
+let second = &label;
+(first.len(), second.len())"""
+solution = "(3, 3)"
+explanation = "Shared references can coexist. Both length calls read the same three bytes."
+
+[[lessons.cards]]
+id = "read-then-write"
+title = "A live view during an edit"
+prompt = "What happens when a shared view is used after the owner is mutated?"
+setup = "let mut label = String::from(\"ZEN\");"
+code = """
+let view = &label;
+label.push('!');
+view.len()"""
+compile_error = true
+explanation = "The final length call keeps the shared borrow live across push, which needs exclusive access."
+
+[[lessons.cards]]
+id = "last-use"
+title = "Move the read earlier"
+prompt = "What lengths do we get when the final use of view comes before push?"
+setup = "let mut label = String::from(\"ZEN\");"
+code = """
+let view = &label;
+let before = view.len();
+label.push('!');
+(before, label.len())"""
+solution = "(3, 4)"
+explanation = "The shared borrow ends after the length is read. The saved usize remains valid when the String grows."
+
+[[lessons.cards]]
+id = "mutable-parameter"
+title = "Edit the borrowed queue"
+kind = "repair"
+prompt = "Make enqueue append the new item to the caller’s vector."
+code = """
+fn enqueue(queue: &Vec<u8>, item: u8) {
+    queue.push(item);
+}"""
+solution = """
+fn enqueue(queue: &mut Vec<u8>, item: u8) {
+    queue.push(item);
+}"""
+check = """
+let mut q = vec![4];
+enqueue(&mut q, 8);
+enqueue(&mut q, 1);
+assert_eq!(q, [4, 8, 1]);"""
+explanation = "A mutable reference gives enqueue exclusive access to the vector for the duration of each call."
+
+[[lessons.cards]]
+id = "element-slice"
+title = "A window into an array"
+prompt = "Which values and length does the middle slice report?"
+setup = "let readings = [10, 20, 30, 40];"
+code = """
+let window = &readings[1..3];
+(window[0], window.len())"""
+solution = "(20, 2)"
+explanation = "The range includes positions 1 and 2. Index zero in the slice refers to position 1 in the array."
+
+[[lessons.cards]]
 id = "length"
 title = "Two views of one string"
 prompt = "Which lengths do these two views report?"
@@ -65,6 +195,15 @@ setup = "let word = String::from(\"café\");"
 code = "(word.len(), word[..3].len())"
 explanation = "é occupies two bytes. The prefix caf occupies three."
 solution = "(5, 3)"
+
+[[lessons.cards]]
+id = "slice-boundary"
+title = "A partial UTF-8 character"
+prompt = "The checked slice operation get returns an Option. What does it return for these byte boundaries?"
+setup = "let word = \"café\";"
+code = "word.get(3..4)"
+solution = "None::<&str>"
+explanation = "The final é spans bytes 3 and 4. Ending the slice at offset 4 would split it, so get returns None."
 
 [[lessons.cards]]
 id = "prefix"
@@ -82,6 +221,66 @@ title = "Methods, enums, and matching"
 intro = "A method can borrow its receiver. A match can then destructure the value it returns, including the payload of Some."
 reference = "https://doc.rust-lang.org/book/ch06-02-match.html"
 requires = ["borrows"]
+
+[[lessons.cards]]
+id = "named-fields"
+title = "Building a replacement"
+prompt = "Which fields does struct update syntax carry into revised?"
+setup = """
+struct Window { width: u8, height: u8 }
+let small = Window { width: 3, height: 4 };"""
+code = """
+let revised = Window { width: 9, ..small };
+(revised.width, revised.height, small.width)"""
+solution = "(9, 4, 3)"
+explanation = "The explicit width wins. The remaining u8 height is copied from small, and small.width is still accessible."
+
+[[lessons.cards]]
+id = "receiver"
+title = "Advance a dial"
+kind = "repair"
+prompt = "Make advance update the dial at the call site by one tick."
+setup = "struct Dial(u8);"
+code = """
+impl Dial {
+    fn advance(mut self) { self.0 += 1; }
+}"""
+solution = """
+impl Dial {
+    fn advance(&mut self) { self.0 += 1; }
+}"""
+check = """
+let mut d = Dial(3);
+d.advance();
+d.advance();
+assert_eq!(d.0, 5);"""
+explanation = "Taking &mut self borrows the dial for each call, so the same dial can advance twice."
+
+[[lessons.cards]]
+id = "variant-payload"
+title = "Extracting a variant payload"
+prompt = "What number does this step contribute?"
+setup = """
+enum Step { Rest, Walk(u8) }
+let step = Step::Walk(4);"""
+code = """
+match step {
+    Step::Rest => 0,
+    Step::Walk(n) => n + 1,
+}"""
+solution = "5"
+explanation = "The Walk pattern binds the payload to n. Its arm returns 4 + 1."
+
+[[lessons.cards]]
+id = "missing-variant"
+title = "One missing match arm"
+prompt = "Will this match compile when the value happens to be Walk?"
+setup = """
+enum Step { Rest, Walk(u8) }
+let step = Step::Walk(4);"""
+code = "match step { Step::Walk(n) => n + 1 }"
+compile_error = true
+explanation = "Rust checks exhaustiveness against the type Step. The match needs an arm for Rest too."
 
 [[lessons.cards]]
 id = "method"
@@ -119,6 +318,82 @@ explanation = "Each pop removes the current last element."
 solution = "Some(4)"
 
 [[lessons.cards]]
+id = "empty-pop"
+title = "One more pop"
+prompt = "What does the final pop return after the last job was taken?"
+setup = "let mut jobs = vec![9];"
+code = """
+jobs.pop();
+jobs.pop()"""
+solution = "None::<i32>"
+explanation = "Popping an empty Vec returns None. The first call removed its only element."
+
+[[lessons.cards]]
+id = "checked-get"
+title = "Looking past the end"
+prompt = "What do the two checked lookups return after copied turns borrowed elements into values?"
+setup = "let seats = vec![12_u8, 14];"
+code = "(seats.get(1).copied(), seats.get(2).copied())"
+solution = "(Some(14_u8), None::<u8>)"
+explanation = "Index 1 holds the second seat. Index 2 is outside the vector, so get returns None."
+
+[[lessons.cards]]
+id = "push-with-reference"
+title = "A reference across a push"
+prompt = "Can first still be used after this push?"
+setup = "let mut seats = vec![12, 14];"
+code = """
+let first = &seats[0];
+seats.push(16);
+*first"""
+compile_error = true
+explanation = "push needs an exclusive borrow and may relocate the allocation. The later dereference keeps the shared borrow live across that call."
+
+[[lessons.cards]]
+id = "unicode-count"
+title = "Counting bytes and characters"
+prompt = "How do the byte count and Unicode scalar count compare for this word?"
+setup = "let word = String::from(\"Åbo\");"
+code = "(word.len(), word.chars().count())"
+solution = "(4, 3)"
+explanation = "Å occupies two UTF-8 bytes, while b and o use one each. chars yields three Unicode scalar values."
+
+[[lessons.cards]]
+id = "replace-value"
+title = "Inserting the same key twice"
+prompt = "What value comes back from the second insert, and which value does the map keep?"
+setup = """
+let mut bids = std::collections::HashMap::new();
+bids.insert("ink", 7);"""
+code = """
+let previous = bids.insert("ink", 9);
+(previous, bids["ink"])"""
+solution = "(Some(7), 9)"
+explanation = "Inserting an existing key replaces its value and returns the previous one in Some."
+
+[[lessons.cards]]
+id = "keep-first"
+title = "Keep the first bid"
+kind = "repair"
+prompt = "Insert a bid only when its key is absent. Later bids for the same item must leave its first price intact."
+setup = "type Bids = std::collections::HashMap<&'static str, u8>;"
+code = """
+fn offer(bids: &mut Bids, item: &'static str, price: u8) {
+    bids.insert(item, price);
+}"""
+solution = """
+fn offer(bids: &mut Bids, item: &'static str, price: u8) {
+    bids.entry(item).or_insert(price);
+}"""
+check = """
+let mut bids = Bids::new();
+offer(&mut bids, "pen", 2);
+offer(&mut bids, "pen", 7);
+offer(&mut bids, "ink", 4);
+assert_eq!((bids["pen"], bids["ink"]), (2, 4));"""
+explanation = "or_insert fills a vacant entry and preserves the value of an occupied entry."
+
+[[lessons.cards]]
 id = "entry"
 title = "Counting with entry"
 prompt = "What count is stored for red?"
@@ -126,6 +401,40 @@ setup = "let mut counts = std::collections::HashMap::<&str, i32>::new();"
 code = "for word in [\"red\", \"blue\", \"red\"] {\n    *counts.entry(word).or_insert(0) += 1;\n}\ncounts[\"red\"]"
 explanation = "or_insert initializes an absent count, then the increment updates that slot."
 solution = "2"
+
+[[lessons.cards]]
+id = "middle-of-sample"
+title = "The middle observation"
+kind = "repair"
+prompt = "This function receives an odd, nonempty batch of readings. Make it return the median even when the readings arrive out of order."
+code = """
+fn median(mut batch: Vec<i32>) -> i32 {
+    batch[batch.len() / 2]
+}"""
+solution = """
+fn median(mut batch: Vec<i32>) -> i32 {
+    batch.sort_unstable();
+    batch[batch.len() / 2]
+}"""
+check = """
+assert_eq!(median(vec![8, 9, 2]), 8);
+assert_eq!(median(vec![7]), 7);"""
+explanation = "The median is defined by sorted position. Since the function owns the vector, it can sort in place before taking the middle reading."
+
+[[lessons.cards]]
+id = "group-readings"
+title = "Two readings for one sensor"
+prompt = "A map groups readings by sensor. Which readings are stored under \"west\" at the end?"
+setup = """
+use std::collections::HashMap;
+let mut readings: HashMap<&str, Vec<i32>> = HashMap::new();"""
+code = """
+for (sensor, value) in [("west", 8), ("east", 2), ("west", 9)] {
+    readings.entry(sensor).or_default().push(value);
+}
+readings.remove("west").unwrap()"""
+solution = "vec![8, 9]"
+explanation = "The first west reading creates a vector. The next west reading appends to that same vector, preserving arrival order."
 
 [[lessons]]
 id = "errors"
@@ -144,6 +453,15 @@ explanation = "The closure only runs for Ok."
 solution = "Err::<i32, &str>(\"missing\")"
 
 [[lessons.cards]]
+id = "map-ok"
+title = "Mapping a successful result"
+prompt = "What does map return when the input carries a number?"
+setup = "let input: Result<i32, &str> = Ok(4);"
+code = "input.map(|n| n + 1)"
+solution = "Ok::<i32, &str>(5)"
+explanation = "map calls the closure on 4 and wraps the transformed value in Ok."
+
+[[lessons.cards]]
 id = "propagate"
 title = "Parsing before doubling"
 prompt = "Propagate a parse error and double valid inputs."
@@ -152,6 +470,72 @@ explanation = "The question mark returns the parse error through the function re
 solution = "fn twice(s: &str) -> Result<i32, std::num::ParseIntError> {\n    Ok(s.parse::<i32>()? * 2)\n}"
 kind = "repair"
 check = "assert_eq!(twice(\"6\").unwrap(), 12);\nassert!(twice(\"x\").is_err());"
+
+[[lessons.cards]]
+id = "early-return"
+title = "The first failing check"
+prompt = "Which error reaches the caller when both checks would fail?"
+setup = """
+fn checked_sum(top: i32, bottom: i32) -> Result<i32, &'static str> {
+    let top = u8::try_from(top).map_err(|_| "top")?;
+    let bottom = u8::try_from(bottom).map_err(|_| "bottom")?;
+    Ok(i32::from(top) + i32::from(bottom))
+}"""
+code = "checked_sum(-2, 300)"
+solution = "Err::<i32, &str>(\"top\")"
+explanation = "Converting -2 to u8 fails. The first ? returns that mapped error before the second conversion runs."
+
+[[lessons.cards]]
+id = "map-error"
+title = "Translate an error"
+prompt = "What error does the caller see when parsing a value outside the u8 range?"
+setup = "let port = \"256\".parse::<u8>();"
+code = "port.map_err(|_| \"invalid port\")"
+solution = "Err::<u8, &str>(\"invalid port\")"
+explanation = "map_err converts the ParseIntError into the message supplied by the closure."
+
+[[lessons.cards]]
+id = "fallback"
+title = "Choosing a default"
+prompt = "Which values come back from the same fallback on success and failure?"
+setup = """
+let good = "12".parse::<u8>();
+let bad = "many".parse::<u8>();"""
+code = "(good.unwrap_or(3), bad.unwrap_or(3))"
+solution = "(12_u8, 3_u8)"
+explanation = "unwrap_or extracts the number on success and supplies 3 when parsing fails."
+
+[[lessons.cards]]
+id = "question-in-plain-fn"
+title = "An incompatible return type"
+prompt = "Can this function propagate the parser’s error with ? as written?"
+setup = """
+fn count(s: &str) -> u8 {
+    let n = s.parse::<u8>()?;
+    n
+}"""
+code = "count(\"7\")"
+compile_error = true
+explanation = "This ? can return a parse error to the caller. A plain u8 return type cannot carry that error."
+
+[[lessons.cards]]
+id = "distinguish-empty"
+title = "Report a missing item"
+kind = "repair"
+prompt = "Return the first item as Ok. Report an empty slice with the error \"empty\"."
+code = """
+fn first(xs: &[u8]) -> Result<u8, &'static str> {
+    Ok(xs.first().copied().unwrap_or(0))
+}"""
+solution = """
+fn first(xs: &[u8]) -> Result<u8, &'static str> {
+    xs.first().copied().ok_or("empty")
+}"""
+check = """
+assert_eq!(first(&[0, 8]), Ok(0));
+assert_eq!(first(&[7]), Ok(7));
+assert_eq!(first(&[]), Err("empty"));"""
+explanation = "ok_or turns Some(value) into Ok(value) and supplies an error for None. Zero remains a valid first item."
 
 [[lessons]]
 id = "traits"
@@ -170,6 +554,76 @@ explanation = "String slices use lexicographic ordering."
 solution = "\"z\""
 
 [[lessons.cards]]
+id = "default-method"
+title = "Calling a default method"
+prompt = "Meter supplies units. What does the default implementation of double return?"
+setup = """
+trait Rate {
+    fn units(&self) -> u32;
+    fn double(&self) -> u32 { self.units() * 2 }
+}
+struct Meter(u32);
+impl Rate for Meter {
+    fn units(&self) -> u32 { self.0 }
+}"""
+code = "Meter(6).double()"
+solution = "12"
+explanation = "The default method calls the units implementation on this meter and doubles its result."
+
+[[lessons.cards]]
+id = "override-method"
+title = "Overriding a default"
+prompt = "What pair do the default and overridden double methods return?"
+setup = """
+trait Rate {
+    fn units(&self) -> u32;
+    fn double(&self) -> u32 { self.units() * 2 }
+}
+struct Meter(u32);
+impl Rate for Meter {
+    fn units(&self) -> u32 { self.0 }
+}"""
+code = """
+struct Flat;
+impl Rate for Flat {
+    fn units(&self) -> u32 { 6 }
+    fn double(&self) -> u32 { 9 }
+}
+(Meter(6).double(), Flat.double())"""
+solution = "(12, 9)"
+explanation = "Meter inherits the default. Flat supplies its own double, which returns 9."
+
+[[lessons.cards]]
+id = "require-rate"
+title = "Calling a method on T"
+kind = "repair"
+prompt = "Add the bound that lets charge call units on any meter implementing Rate."
+setup = """
+trait Rate {
+    fn units(&self) -> u32;
+    fn double(&self) -> u32 { self.units() * 2 }
+}
+struct Meter(u32);
+impl Rate for Meter {
+    fn units(&self) -> u32 { self.0 }
+}"""
+code = "fn charge<T>(meter: &T) -> u32 { meter.units() + 1 }"
+solution = "fn charge<T: Rate>(meter: &T) -> u32 { meter.units() + 1 }"
+check = """
+assert_eq!(charge(&Meter(6)), 7);
+assert_eq!(charge(&Meter(0)), 1);"""
+explanation = "The bound makes the Rate methods available on a value of type T."
+
+[[lessons.cards]]
+id = "elision"
+title = "One borrowed input"
+prompt = "The output borrows text from the input. Which string slice does this return?"
+setup = "fn first_word(s: &str) -> &str { s.split_whitespace().next().unwrap_or(\"\") }"
+code = "first_word(\"ink and paper\")"
+solution = "\"ink\""
+explanation = "The single borrowed input determines the lifetime of the returned slice. split_whitespace yields ink first."
+
+[[lessons.cards]]
 id = "lifetime"
 title = "Borrowing from two inputs"
 prompt = "Fix the signature so the longer input can be returned by reference. Keep the first input on ties."
@@ -178,6 +632,36 @@ explanation = "The shared lifetime limits use of the result to the overlap of th
 solution = "fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {\n    if a.len() >= b.len() { a } else { b }\n}"
 kind = "repair"
 check = "assert_eq!(longest(\"ab\", \"xy\"), \"ab\");\nassert_eq!(longest(\"a\", \"long\"), \"long\");"
+
+[[lessons.cards]]
+id = "independent-label"
+title = "Choosing the source of a borrow"
+kind = "repair"
+prompt = "first always returns its first argument. Change its signature so a short-lived second string can be discarded before the result is used."
+code = "fn first<'a>(a: &'a str, b: &'a str) -> &'a str { a }"
+solution = "fn first<'a>(a: &'a str, _b: &str) -> &'a str { a }"
+check = """
+let title = String::from("ink");
+let result;
+{
+    let tag = String::from("draft");
+    result = first(&title, &tag);
+}
+assert_eq!(result, "ink");"""
+explanation = "Only the borrow of a must last through use of the result. The second argument can have an independent lifetime."
+
+[[lessons.cards]]
+id = "local-result"
+title = "Returning a slice of a local"
+prompt = "Will a lifetime annotation let this function return the freshly assembled label?"
+code = """
+fn label<'a>() -> &'a str {
+    let s = String::from("ink");
+    s.as_str()
+}
+label()"""
+compile_error = true
+explanation = "The function drops s when it returns. A lifetime annotation cannot extend the life of that allocation."
 
 [[lessons]]
 id = "tests"
@@ -195,6 +679,36 @@ explanation = "A successful assertion evaluates to unit."
 solution = "()"
 
 [[lessons.cards]]
+id = "truth-value"
+title = "Checking a predicate"
+prompt = "An assertion panics when its condition is false. Does this check complete successfully?"
+code = "std::panic::catch_unwind(|| assert!(\"\".is_empty())).is_ok()"
+solution = "true"
+explanation = "An empty string satisfies is_empty, so the closure returns normally."
+
+[[lessons.cards]]
+id = "different-values"
+title = "Checking inequality"
+prompt = "Keep the same two values. Which of these assertions completes normally?"
+code = """
+let equal = std::panic::catch_unwind(|| assert_eq!(4, 6));
+let different = std::panic::catch_unwind(|| assert_ne!(4, 6));
+(equal.is_ok(), different.is_ok())"""
+solution = "(false, true)"
+explanation = "The equality check panics. The inequality check succeeds for the same pair."
+
+[[lessons.cards]]
+id = "assert-borrow"
+title = "Reusing the actual value"
+prompt = "After checking the owned string, what does the final expression return?"
+code = """
+let actual = String::from("ink");
+assert_eq!(actual, "ink");
+actual.len()"""
+solution = "3"
+explanation = "assert_eq! borrows its operands when it compares them. The String is still available afterward."
+
+[[lessons.cards]]
 id = "boundary"
 title = "Testing the odd case"
 prompt = "Write assertions in verify that accept a correct is_even and reject an implementation that always returns true."
@@ -204,12 +718,101 @@ solution = "fn verify(is_even: fn(i32) -> bool) {\n    assert!(is_even(2));\n   
 kind = "repair"
 check = "verify(|x| x % 2 == 0);\nassert!(std::panic::catch_unwind(|| verify(|_| true)).is_err());"
 
+[[lessons.cards]]
+id = "test-both-branches"
+title = "Checking the even case"
+kind = "repair"
+prompt = "This suite already checks an odd input. Add a check that catches an is_even function which always returns false."
+code = """
+fn verify(is_even: fn(i32) -> bool) {
+    assert!(!is_even(3));
+}"""
+solution = """
+fn verify(is_even: fn(i32) -> bool) {
+    assert!(!is_even(3));
+    assert!(is_even(2));
+}"""
+check = """
+verify(|x| x % 2 == 0);
+assert!(std::panic::catch_unwind(|| verify(|_| false)).is_err());
+assert!(std::panic::catch_unwind(|| verify(|_| true)).is_err());"""
+explanation = "The odd case catches a constant true. The even case catches a constant false."
+
+[[lessons.cards]]
+id = "inclusive-limit"
+title = "Testing the endpoint"
+kind = "repair"
+prompt = "A parcel is eligible when it weighs at most 5 kg. Add one assertion that distinguishes an inclusive limit from a strict one."
+code = """
+fn verify(ok: fn(u32) -> bool) {
+    assert!(ok(4));
+    assert!(!ok(6));
+}"""
+solution = """
+fn verify(ok: fn(u32) -> bool) {
+    assert!(ok(4));
+    assert!(ok(5));
+    assert!(!ok(6));
+}"""
+check = """
+verify(|kg| kg <= 5);
+assert!(std::panic::catch_unwind(|| verify(|kg| kg < 5)).is_err());"""
+explanation = "Both implementations agree at 4 and 6; the value 5 distinguishes them."
+
+[[lessons.cards]]
+id = "result-test"
+title = "Propagating failure"
+prompt = "A test can return Result. Which result does this check produce?"
+setup = """
+fn check(s: &str) -> Result<(), &'static str> {
+    let n: u8 = s.parse().map_err(|_| "invalid")?;
+    if n <= 10 { Ok(()) } else { Err("too large") }
+}"""
+code = "check(\"12\")"
+solution = "Err::<(), _>(\"too large\")"
+explanation = "Parsing succeeds. The range check then returns its own error."
+
 [[lessons]]
 id = "iterators"
 title = "Closures and lazy iterators"
 intro = "Iterator adapters describe work. Consumers such as next, collect and sum drive that work. A closure can borrow or own the values it captures."
 reference = "https://doc.rust-lang.org/book/ch13-02-iterators.html"
 requires = ["collections"]
+
+[[lessons.cards]]
+id = "exhausted"
+title = "Asking an exhausted iterator"
+prompt = "A range stops before its upper bound. What do its last two calls to next return?"
+code = """
+let mut it = 5..7;
+it.next();
+(it.next(), it.next())"""
+solution = "(Some(6), None)"
+explanation = "The discarded first call yields 5. The second yields 6, and the third reaches the end."
+
+[[lessons.cards]]
+id = "lazy"
+title = "Defining work"
+prompt = "How many times has the map closure run by the final expression?"
+code = """
+let hits = std::cell::Cell::new(0);
+let it = (1..5).map(|n| { hits.set(hits.get() + 1); n });
+drop(it);
+hits.get()"""
+solution = "0"
+explanation = "Constructing the adapter records a transformation. Dropping it without requesting items leaves hits at zero."
+
+[[lessons.cards]]
+id = "partial-work"
+title = "Driving just enough items"
+prompt = "This time the consumer takes two items. Predict the sum and the number of calls."
+code = """
+let hits = std::cell::Cell::new(0);
+let it = (1..5).map(|n| { hits.set(hits.get() + 1); n });
+let total: i32 = it.take(2).sum();
+(total, hits.get())"""
+solution = "(3, 2)"
+explanation = "The consumer requests 1 and 2, so the map closure runs twice."
 
 [[lessons.cards]]
 id = "next"
@@ -221,6 +824,24 @@ explanation = "The filter keeps 2 and 4, and map multiplies each by the captured
 solution = "(Some(6), Some(12))"
 
 [[lessons.cards]]
+id = "collect-values"
+title = "Collecting transformed items"
+kind = "repair"
+prompt = "Return the length of each word in a vector."
+code = """
+fn lengths(words: &[&str]) -> Vec<usize> {
+    words.iter().map(|word| word.len())
+}"""
+solution = """
+fn lengths(words: &[&str]) -> Vec<usize> {
+    words.iter().map(|word| word.len()).collect()
+}"""
+check = """
+assert_eq!(lengths(&["a", "pear"]), vec![1, 4]);
+assert!(lengths(&[]).is_empty());"""
+explanation = "map returns an adapter. collect drives it and builds the Vec required by the return type."
+
+[[lessons.cards]]
 id = "sum"
 title = "Filtering a sum"
 prompt = "Sum only the positive values, preserving the input slice."
@@ -229,6 +850,31 @@ explanation = "copied yields integers and filter keeps just the positive ones."
 solution = "fn positive(xs: &[i32]) -> i32 {\n    xs.iter().copied().filter(|&n| n > 0).sum()\n}"
 kind = "repair"
 check = "assert_eq!(positive(&[-3, 0, 2, 5]), 7);\nassert_eq!(positive(&[]), 0);"
+
+[[lessons.cards]]
+id = "closure-capture"
+title = "Mutating through a capture"
+prompt = "The closure updates its captured total. What do the two calls return?"
+code = """
+let mut total = 4;
+let mut deposit = |n| { total += n; total };
+(deposit(3), deposit(2))"""
+solution = "(7, 9)"
+explanation = "Both calls mutate the same captured total. The second starts with the value left by the first."
+
+[[lessons.cards]]
+id = "borrow-source"
+title = "Keeping the source"
+kind = "repair"
+prompt = "Count the nonempty names and keep the original vector available for the checks."
+setup = "let names = vec![String::from(\"fern\"), String::new()];"
+code = "let used = names.into_iter().filter(|s| !s.is_empty()).count();"
+solution = "let used = names.iter().filter(|s| !s.is_empty()).count();"
+check = """
+assert_eq!(used, 1);
+assert_eq!(names.len(), 2);"""
+explanation = "iter borrows the vector. into_iter on an owned vector consumes it."
+
 [[lessons]]
 id = "shared-ownership"
 title = "Sharing one allocation"
@@ -253,6 +899,60 @@ solution = "2"
 explanation = "label and spare survive the inner block. temporary drops at the closing brace."
 
 [[lessons.cards]]
+id = "move-owner"
+title = "Moving an Rc handle"
+prompt = "How many strong owners exist after the handle changes names?"
+setup = """
+use std::rc::Rc;
+let name = Rc::new(String::from("Ada"));"""
+code = """
+let newer = name;
+Rc::strong_count(&newer)"""
+solution = "1"
+explanation = "Moving the handle transfers one owner. The strong count stays at one."
+
+[[lessons.cards]]
+id = "same-allocation"
+title = "Cloning the handle"
+kind = "repair"
+prompt = "Make alias refer to the same allocation as name."
+setup = """
+use std::rc::Rc;
+let name = Rc::new(String::from("Ada"));"""
+code = "let alias = Rc::new((*name).clone());"
+solution = "let alias = Rc::clone(&name);"
+check = """
+assert!(Rc::ptr_eq(&name, &alias));
+assert_eq!(Rc::strong_count(&name), 2);"""
+explanation = "Cloning an Rc creates a new owner of the same allocation. Cloning the String creates a separate value."
+
+[[lessons.cards]]
+id = "weak-count"
+title = "A weak observer"
+prompt = "What are the strong and weak counts while the bookmark exists?"
+setup = """
+use std::rc::Rc;
+let name = Rc::new(String::from("Ada"));
+let bookmark = Rc::downgrade(&name);"""
+code = "(Rc::strong_count(&name), Rc::weak_count(&name))"
+solution = "(1, 1)"
+explanation = "downgrade creates one Weak handle. The name binding remains the sole strong owner."
+
+[[lessons.cards]]
+id = "weak-expired"
+title = "After the last owner drops"
+prompt = "Can the bookmark recover a strong owner here?"
+setup = """
+use std::rc::Rc;
+let name = Rc::new(String::from("Ada"));
+let bookmark = Rc::downgrade(&name);"""
+code = """
+drop(name);
+bookmark.upgrade().is_some()"""
+solution = "false"
+explanation = "The last strong owner has dropped. upgrade returns None."
+
+[[lessons.cards]]
 id = "edit-shared"
 title = "Updating a shared score"
 kind = "repair"
@@ -267,12 +967,109 @@ solution = "*score.borrow_mut() += 1;"
 check = "assert_eq!(*score.borrow(), 8);\nassert_eq!(*display.borrow(), 8);"
 explanation = "Reading the integer into local makes a copy. borrow_mut gives temporary exclusive access to the integer in the shared cell."
 
+[[lessons.cards]]
+id = "borrow-conflict"
+title = "A live RefCell guard"
+prompt = "What value does reader see, and does the attempt to borrow mutably succeed?"
+setup = "let score = std::cell::RefCell::new(7);"
+code = """
+let reader = score.borrow();
+let available = score.try_borrow_mut().is_ok();
+(*reader, available)"""
+solution = "(7, false)"
+explanation = "reader still holds a shared borrow. try_borrow_mut reports the conflict without panicking."
+
+[[lessons.cards]]
+id = "release-guard"
+title = "Releasing the reader"
+kind = "repair"
+prompt = "Keep the value in before, then release the reader before updating the score."
+setup = "let score = std::cell::RefCell::new(7);"
+code = """
+let reader = score.borrow();
+let before = *reader;
+*score.borrow_mut() += 2;"""
+solution = """
+let reader = score.borrow();
+let before = *reader;
+drop(reader);
+*score.borrow_mut() += 2;"""
+check = """
+assert_eq!(before, 7);
+assert_eq!(*score.borrow(), 9);"""
+explanation = "Dropping the guard releases the runtime borrow, allowing borrow_mut to succeed."
+
 [[lessons]]
 id = "threads"
 title = "Moving work between threads"
 requires = ["shared-ownership"]
 reference = "https://doc.rust-lang.org/book/ch16-02-message-passing.html"
 intro = "A thread can take ownership of its inputs. A channel transfers values back to the receiving thread. The receiver's iterator ends once all senders drop."
+
+[[lessons.cards]]
+id = "message-order"
+title = "Receiving in send order"
+prompt = "One sender queues two values. Which pair does the receiver observe?"
+setup = """
+use std::sync::mpsc;
+let (tx, rx) = mpsc::channel::<i32>();"""
+code = """
+tx.send(8).unwrap();
+tx.send(3).unwrap();
+(rx.recv().unwrap(), rx.recv().unwrap())"""
+solution = "(8, 3)"
+explanation = "Messages from one sender arrive in the order they were sent."
+
+[[lessons.cards]]
+id = "open-channel"
+title = "A quiet sender"
+prompt = "try_recv distinguishes an empty channel from a disconnected one. Is the receiver disconnected yet?"
+setup = """
+use std::sync::mpsc;
+let (tx, rx) = mpsc::channel::<i32>();"""
+code = "matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected))"
+solution = "false"
+explanation = "The sender is still alive. With no message waiting, try_recv reports Empty."
+
+[[lessons.cards]]
+id = "last-sender"
+title = "Closing the channel"
+prompt = "The sender drops before any message is sent. Is the receiver disconnected now?"
+setup = """
+use std::sync::mpsc;
+let (tx, rx) = mpsc::channel::<i32>();"""
+code = """
+drop(tx);
+matches!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected))"""
+solution = "true"
+explanation = "The receiver is empty and every sender is gone, so no more messages can arrive."
+
+[[lessons.cards]]
+id = "transfer"
+title = "Sending an owned value"
+prompt = "Can the sender read the original String after a successful send?"
+code = """
+let (tx, rx) = std::sync::mpsc::channel();
+let name = String::from("Ada");
+tx.send(name).unwrap();
+name.len()"""
+compile_error = true
+explanation = "send takes ownership of the String. A later attempt to borrow name is rejected."
+
+[[lessons.cards]]
+id = "keep-copy"
+title = "Keeping a local copy"
+kind = "repair"
+prompt = "Send the job name and keep the original String for the local log."
+setup = """
+let (tx, rx) = std::sync::mpsc::channel::<String>();
+let name = String::from("reindex");"""
+code = "tx.send(name).unwrap();"
+solution = "tx.send(name.clone()).unwrap();"
+check = """
+assert_eq!(rx.recv().unwrap(), "reindex");
+assert_eq!(name, "reindex");"""
+explanation = "Cloning the String gives send its own value. The sender retains the original."
 
 [[lessons.cards]]
 id = "channel"
@@ -299,12 +1096,46 @@ solution = "let worker = std::thread::spawn(move || names.iter().map(String::len
 check = "assert_eq!(worker.join().unwrap(), 8);"
 explanation = "A spawned thread may outlive the scope that created it. move transfers the vector into the closure."
 
+[[lessons.cards]]
+id = "mutex-count"
+title = "Changing a shared counter"
+kind = "repair"
+prompt = "Update the count protected by the mutex so the main thread sees one more completed job."
+setup = """
+use std::sync::{Arc, Mutex};
+let done = Arc::new(Mutex::new(4));
+let handle = Arc::clone(&done);"""
+code = """
+let worker = std::thread::spawn(move || {
+    let mut local = *handle.lock().unwrap();
+    local += 1;
+});"""
+solution = """
+let worker = std::thread::spawn(move || {
+    *handle.lock().unwrap() += 1;
+});"""
+check = """
+worker.join().unwrap();
+assert_eq!(*done.lock().unwrap(), 5);"""
+explanation = "The lock guard gives the worker exclusive access to the shared integer. Assigning through the guard updates the value in the mutex."
+
 [[lessons]]
 id = "futures"
 title = "When a future runs"
 requires = ["threads"]
 reference = "https://doc.rust-lang.org/book/ch17-01-futures-and-syntax.html"
 intro = "Calling an async function builds a future. Polling the future drives its body. An await expression drives another future and yields its completed value."
+
+[lessons.setups]
+poll = """
+use std::future::Future;
+use std::task::{Context, Poll, Waker};
+
+// Poll once so this example can observe Ready or Pending.
+fn poll_once<F: Future>(future: F) -> Poll<F::Output> {
+    let mut future = std::pin::pin!(future);
+    future.as_mut().poll(&mut Context::from_waker(Waker::noop()))
+}"""
 
 [[lessons.cards]]
 id = "lazy"
@@ -317,6 +1148,59 @@ drop(job);
 counter.get()"""
 solution = "3"
 explanation = "No one polled job, so the assignment inside its body never ran."
+
+[[lessons.cards]]
+id = "arguments"
+title = "Calling an async function"
+prompt = "What is left in the queue after this call?"
+setup = """
+async fn inspect(item: Option<u8>) -> Option<u8> { item }
+let mut queue = vec![3, 8];"""
+code = """
+let task = inspect(queue.pop());
+drop(task);
+queue"""
+solution = "vec![3]"
+explanation = "The call evaluates queue.pop() to supply the argument. The future owns that argument before it is ever polled."
+
+[[lessons.cards]]
+id = "ready"
+title = "One poll"
+prompt = "What does poll_once return for this block?"
+use_setup = "poll"
+code = "poll_once(async { 14 / 2 })"
+solution = "Poll::Ready(7)"
+explanation = "The first poll drives the block through its final expression. Ready carries that expression's value."
+
+[[lessons.cards]]
+id = "pending"
+title = "Stopping at an await"
+prompt = "Where does this block leave the counter?"
+use_setup = "poll"
+code = """
+let counter = std::cell::Cell::new(1);
+let task = async {
+    counter.set(2);
+    std::future::pending::<()>().await;
+    counter.set(3);
+};
+let _ = poll_once(task);
+counter.get()"""
+solution = "2"
+explanation = "The first assignment runs during the poll. The awaited future stays pending, so execution suspends before the second assignment."
+
+[[lessons.cards]]
+id = "already-ready"
+title = "Awaiting a ready value"
+prompt = "What does one poll of this block return?"
+use_setup = "poll"
+code = """
+poll_once(async {
+    let seats = std::future::ready(3).await;
+    seats + 1
+})"""
+solution = "Poll::Ready(4)"
+explanation = "The awaited future produces 3 immediately. The same poll can continue through the addition."
 
 [[lessons.cards]]
 id = "await-value"
@@ -332,6 +1216,57 @@ let mut task = std::pin::pin!(doubled());
 let mut cx = Context::from_waker(Waker::noop());
 assert_eq!(task.as_mut().poll(&mut cx), Poll::Ready(12));"""
 explanation = "read() produces a future. Inside doubled, read().await yields the integer needed for multiplication."
+
+[[lessons.cards]]
+id = "owns-capture"
+title = "Returning a future"
+kind = "repair"
+prompt = "Let the returned future own the label so it can compute the length after make returns."
+use_setup = "poll"
+code = """
+fn make(label: String) -> impl Future<Output = usize> {
+    async { label.len() }
+}"""
+solution = """
+fn make(label: String) -> impl Future<Output = usize> {
+    async move { label.len() }
+}"""
+check = """
+assert_eq!(poll_once(make("owl".into())), Poll::Ready(3));
+assert_eq!(poll_once(make(String::new())), Poll::Ready(0));"""
+explanation = "The move capture transfers the String into the future. Polling later can still borrow its bytes to compute the length."
+
+[[lessons.cards]]
+id = "nested"
+title = "Awaiting a fallible operation"
+kind = "repair"
+prompt = "Propagate the error from read and add one to a successful reading."
+setup = """
+use std::future::Future;
+use std::task::{Context, Poll, Waker};
+
+// Poll once so this example can observe Ready or Pending.
+fn poll_once<F: Future>(future: F) -> Poll<F::Output> {
+    let mut future = std::pin::pin!(future);
+    future.as_mut().poll(&mut Context::from_waker(Waker::noop()))
+}
+async fn read(open: bool) -> Result<u8, &'static str> {
+    if open { Ok(4) } else { Err("closed") }
+}"""
+code = """
+async fn next(open: bool) -> Result<u8, &'static str> {
+    let number = read(open)?;
+    Ok(number + 1)
+}"""
+solution = """
+async fn next(open: bool) -> Result<u8, &'static str> {
+    let number = read(open).await?;
+    Ok(number + 1)
+}"""
+check = """
+assert_eq!(poll_once(next(true)), Poll::Ready(Ok(5)));
+assert_eq!(poll_once(next(false)), Poll::Ready(Err("closed")));"""
+explanation = "Awaiting read yields a Result. Applying ? to that Result either extracts the reading or returns its error."
 
 [[lessons]]
 id = "trait-objects"
@@ -356,6 +1291,87 @@ solution = "(6, 3)"
 explanation = "Both references have the same static type. Their targets select Pair::cost and Flat::cost respectively."
 
 [[lessons.cards]]
+id = "borrow"
+title = "Borrowing through an interface"
+prompt = "What value remains available through original?"
+code = """
+let original = String::from("up");
+let label: &dyn std::fmt::Display = &original;
+let shown = label.to_string();
+(shown.len(), original.len())"""
+solution = "(2, 2)"
+explanation = "The trait object holds a shared reference. Formatting through it leaves the original String in its owner’s hands."
+
+[[lessons.cards]]
+id = "surface"
+title = "Methods on a trait object"
+prompt = "What happens when the final line asks for a length?"
+code = """
+let name = String::from("floor");
+let label: &dyn std::fmt::Display = &name;
+label.len()"""
+compile_error = true
+explanation = "Through this reference the compiler knows the Display interface. That trait has no len method, even though String has one."
+
+[[lessons.cards]]
+id = "two-types"
+title = "Mixing implementations"
+kind = "repair"
+prompt = "Change the parameter types so the same call can add a fixed fee and an hourly fee."
+setup = """
+trait Fee { fn cents(&self) -> u32; }
+struct Fixed(u32);
+struct Hourly(u32);
+impl Fee for Fixed { fn cents(&self) -> u32 { self.0 } }
+impl Fee for Hourly { fn cents(&self) -> u32 { self.0 * 3 } }"""
+code = """
+fn combined<T: Fee>(a: &T, b: &T) -> u32 {
+    a.cents() + b.cents()
+}"""
+solution = """
+fn combined(a: &dyn Fee, b: &dyn Fee) -> u32 {
+    a.cents() + b.cents()
+}"""
+check = """
+assert_eq!(combined(&Fixed(5), &Hourly(2)), 11);
+assert_eq!(combined(&Hourly(1), &Fixed(9)), 12);"""
+explanation = "A single T requires both arguments to have the same concrete type. Each trait-object reference can point to its own implementation."
+
+[[lessons.cards]]
+id = "mutation"
+title = "A mutable trait object"
+prompt = "What is left in the bin after the call?"
+setup = """
+trait Take { fn take(&mut self, n: u8); }
+struct Bin(u8);
+impl Take for Bin {
+    fn take(&mut self, n: u8) { self.0 -= n; }
+}"""
+code = """
+let mut bin = Bin(8);
+let target: &mut dyn Take = &mut bin;
+target.take(3);
+bin.0"""
+solution = "5"
+explanation = "The mutable reference dispatches take to Bin. That implementation updates the very same bin the caller owns."
+
+[[lessons.cards]]
+id = "owned-list"
+title = "Owning mixed implementations"
+prompt = "What total does this vector of boxed fees produce?"
+setup = """
+trait Fee { fn cents(&self) -> u32; }
+struct Fixed(u32);
+struct Hourly(u32);
+impl Fee for Fixed { fn cents(&self) -> u32 { self.0 } }
+impl Fee for Hourly { fn cents(&self) -> u32 { self.0 * 3 } }"""
+code = """
+let fees: Vec<Box<dyn Fee>> = vec![Box::new(Hourly(4)), Box::new(Fixed(2))];
+fees.iter().map(|fee| fee.cents()).sum::<u32>()"""
+solution = "14"
+explanation = "Each box owns one fee. Iteration calls the Hourly implementation for 12, then the Fixed implementation for 2."
+
+[[lessons.cards]]
 id = "heterogeneous"
 title = "Returning different messages"
 kind = "repair"
@@ -372,12 +1388,124 @@ fn message(text: bool) -> Box<dyn Display> {
 check = 'assert_eq!(message(true).to_string(), "ready"); assert_eq!(message(false).to_string(), "17");'
 explanation = "impl Display in the return type requires a single concrete type. Box<dyn Display> can own either value."
 
+[[lessons.cards]]
+id = "borrow-choice"
+title = "Returning a borrowed trait object"
+kind = "repair"
+prompt = "Return a reference to the preferred fee. The caller keeps ownership of both fees."
+setup = """
+trait Fee { fn cents(&self) -> u32; }
+struct Fixed(u32);
+struct Hourly(u32);
+impl Fee for Fixed { fn cents(&self) -> u32 { self.0 } }
+impl Fee for Hourly { fn cents(&self) -> u32 { self.0 * 3 } }"""
+code = """
+fn pick<'a>(first: &'a Fixed, second: &'a Hourly, prefer_first: bool) -> &'a Fixed {
+    if prefer_first { first } else { second }
+}"""
+solution = """
+fn pick<'a>(first: &'a Fixed, second: &'a Hourly, prefer_first: bool) -> &'a dyn Fee {
+    if prefer_first { first } else { second }
+}"""
+check = """
+assert_eq!(pick(&Fixed(4), &Hourly(3), true).cents(), 4);
+assert_eq!(pick(&Fixed(4), &Hourly(3), false).cents(), 9);"""
+explanation = "Both references can coerce to &'a dyn Fee. The lifetime ties the result to the borrowed fees."
+
 [[lessons]]
 id = "patterns"
 title = "Matching shape and value"
 requires = ["iterators"]
 reference = "https://doc.rust-lang.org/book/ch19-03-pattern-syntax.html"
 intro = "Patterns unpack data as they select a match arm. A guard adds a condition after the shape matches. Rust considers arms in source order."
+
+[[lessons.cards]]
+id = "fields"
+title = "Renaming fields in a pattern"
+prompt = "What does the destructuring bind to width?"
+setup = "struct Image { rows: u8, cols: u8, depth: u8 }"
+code = """
+let image = Image { rows: 3, cols: 7, depth: 4 };
+let Image { cols: width, .. } = image;
+width"""
+solution = "7"
+explanation = "The name to the left of the colon selects the cols field. The name to the right receives that field's value."
+
+[[lessons.cards]]
+id = "shadow"
+title = "Names inside patterns"
+prompt = "Which values does the final pair contain?"
+code = """
+let limit = 9;
+let matched = match Some(3) {
+    Some(limit) => limit + 1,
+    None => 0,
+};
+(matched, limit)"""
+solution = "(4, 9)"
+explanation = "Some(limit) creates a binding for the payload inside that arm. The outer limit still holds 9 after the match."
+
+[[lessons.cards]]
+id = "guard"
+title = "Comparing with an outer binding"
+kind = "repair"
+prompt = "Only accept a payload equal to wanted. Keep each argument and the return type."
+code = """
+fn wanted_value(found: Option<u8>, wanted: u8) -> bool {
+    match found {
+        Some(wanted) => true,
+        _ => false,
+    }
+}"""
+solution = """
+fn wanted_value(found: Option<u8>, wanted: u8) -> bool {
+    match found {
+        Some(n) if n == wanted => true,
+        _ => false,
+    }
+}"""
+check = """
+assert!(wanted_value(Some(4), 4));
+assert!(!wanted_value(Some(1), 4));
+assert!(!wanted_value(None, 4));"""
+explanation = "The pattern binds the payload as n. The guard compares it to the caller's wanted value."
+
+[[lessons.cards]]
+id = "alternatives"
+title = "A guard on alternatives"
+prompt = "Which two requests get priority?"
+setup = """
+fn priority(zone: u8, has_pass: bool) -> bool {
+    match zone {
+        2 | 4 if has_pass => true,
+        _ => false,
+    }
+}"""
+code = "(priority(2, false), priority(4, true))"
+solution = "(false, true)"
+explanation = "The guard applies to the whole 2 | 4 pattern. Either number still needs the pass."
+
+[[lessons.cards]]
+id = "ignored"
+title = "An ignored payload"
+prompt = "What does the final unwrap return?"
+code = """
+let badge = Some(String::from("north"));
+if let Some(_) = badge {}
+badge.unwrap()"""
+solution = "String::from(\"north\")"
+explanation = "The wildcard tests the shape without binding the String. The original Option still owns its payload."
+
+[[lessons.cards]]
+id = "named-ignore"
+title = "A named payload"
+prompt = "What happens at the final unwrap?"
+code = """
+let badge = Some(String::from("north"));
+if let Some(_text) = badge {}
+badge.unwrap()"""
+compile_error = true
+explanation = "A name starting with an underscore is still a binding. Moving the String into _text leaves badge partially moved."
 
 [[lessons.cards]]
 id = "range-bind"
@@ -436,6 +1564,64 @@ solution = "18"
 explanation = "The call to Add::add produces the integer 9. Multiplication is then ordinary integer multiplication."
 
 [[lessons.cards]]
+id = "iterator-item"
+title = "Naming an associated type"
+prompt = "Which value does the generic helper return?"
+setup = """
+fn head<I: Iterator>(mut items: I) -> Option<I::Item> {
+    items.next()
+}"""
+code = "head([\"spruce\", \"elm\"].into_iter())"
+solution = "Some(\"spruce\")"
+explanation = "For this iterator, I::Item is &str. Calling next once yields the first element wrapped in Some."
+
+[[lessons.cards]]
+id = "item-bound"
+title = "Constraining an associated type"
+kind = "repair"
+prompt = "Keep the generic iterator parameter and restrict its items so this sum returns a u16."
+code = """
+fn total<I: Iterator>(items: I) -> u16 {
+    items.sum()
+}"""
+solution = """
+fn total<I: Iterator<Item = u16>>(items: I) -> u16 {
+    items.sum()
+}"""
+check = """
+assert_eq!(total([2u16, 7, 4].into_iter()), 13);
+assert_eq!(total(std::iter::empty::<u16>()), 0);"""
+explanation = "Specifying Item = u16 gives sum the element type required by the u16 summation implementation."
+
+[[lessons.cards]]
+id = "rhs"
+title = "Selecting the right operand"
+prompt = "What does this addition yield?"
+setup = """
+struct Length(u16);
+impl std::ops::Add<u8> for Length {
+    type Output = Length;
+    fn add(self, n: u8) -> Length { Length(self.0 + u16::from(n)) }
+}"""
+code = "(Length(6) + 3u8).0"
+solution = "9"
+explanation = "The u8 in Add<u8> selects the right-hand operand type. This implementation converts it before adding to the stored length."
+
+[[lessons.cards]]
+id = "reversed"
+title = "Reversing an operator"
+prompt = "What happens when the operands change places?"
+setup = """
+struct Length(u16);
+impl std::ops::Add<u8> for Length {
+    type Output = Length;
+    fn add(self, n: u8) -> Length { Length(self.0 + u16::from(n)) }
+}"""
+code = "(3u8 + Length(6)).0"
+compile_error = true
+explanation = "Rust looks for an Add<Length> implementation for u8 here. Implementing Add<u8> for Length supplies only the forward operation."
+
+[[lessons.cards]]
 id = "qualified"
 title = "Two traits with the same method"
 kind = "repair"
@@ -450,3 +1636,36 @@ code = "fn posted(t: &Ticket) -> i32 { t.price() }"
 solution = "fn posted(t: &Ticket) -> i32 { Retail::price(t) }"
 check = "assert_eq!(posted(&Ticket), 20);"
 explanation = "Trait-qualified syntax chooses which price implementation receives the ticket."
+
+[[lessons.cards]]
+id = "qualified-constructor"
+title = "Choosing an associated function"
+kind = "repair"
+prompt = "Call the Seed trait's start function for Meter while preserving the inherent constructor."
+setup = """
+trait Seed { fn start() -> u8; }
+struct Meter;
+impl Seed for Meter { fn start() -> u8 { 4 } }
+impl Meter { fn start() -> u8 { 1 } }"""
+code = "fn initial() -> u8 { Meter::start() }"
+solution = "fn initial() -> u8 { <Meter as Seed>::start() }"
+check = """
+assert_eq!(initial(), 4);
+assert_eq!(Meter::start(), 1);"""
+explanation = "There is no receiver to select an implementation. The qualified path names both the implementing type and the intended trait."
+
+[[lessons.cards]]
+id = "supertrait"
+title = "Calling a supertrait method"
+prompt = "What does this default method return?"
+setup = """
+trait Count { fn count(&self) -> usize; }
+trait Full: Count {
+    fn full(&self) -> bool { self.count() >= 4 }
+}
+struct Batch(usize);
+impl Count for Batch { fn count(&self) -> usize { self.0 } }
+impl Full for Batch {}"""
+code = "Batch(4).full()"
+solution = "true"
+explanation = "Full requires Count, so its default method can call count on self. For this Batch the count is exactly the threshold."

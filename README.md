@@ -2,6 +2,8 @@
 
 Learn Rust in a terminal by predicting what short programs evaluate to and repairing code. The course starts with ownership and borrowing, then branches into collections, error handling, traits, iterators, concurrency, and other topics from [The Rust Programming Language](https://doc.rust-lang.org/book/). A small JavaScript course teaches array transformations using the same interface.
 
+The Rust course has 112 cards across 14 lessons. Each lesson revisits a small example through value predictions, compiler-error predictions, and focused repairs. For instance, in borrowing you try a shared reference, move its last use across a mutation, and repair a function that needs a mutable reference.
+
 ## Try a demo
 
 Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` after installation. You'll enter a two-question Rust lesson on reading a pair of scores and repairing a function signature. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
