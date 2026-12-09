@@ -55,6 +55,7 @@ impl Drop for Console {
 }
 
 struct Job {
+    predicts_error: bool,
     cancel: Arc<AtomicBool>,
     result: mpsc::Receiver<Result<(), String>>,
     worker: Option<thread::JoinHandle<()>>,
@@ -89,6 +90,8 @@ struct App<'a> {
     draft: Buffer,
     scroll: u16,
     feedback: String,
+    last_miss: Option<(String, String)>,
+    tutor_error: Option<String>,
     job: Option<Job>,
 }
 
@@ -174,6 +177,7 @@ impl App<'_> {
         (self.course, self.lesson, self.question) = pos;
         self.review = self.current().due.is_some();
         self.screen = Screen::Study;
+        self.last_miss = None;
         self.feedback.clear();
         self.scroll = u16::MAX;
         self.draft = Buffer::new(self.current().draft.clone().unwrap_or_else(|| {
@@ -254,6 +258,7 @@ impl App<'_> {
         });
         self.feedback.clear();
         self.job = Some(Job {
+            predicts_error: error,
             worker: Some(worker),
             cancel: flag,
             result,
@@ -268,6 +273,7 @@ impl App<'_> {
                     Err("The grading worker stopped. Submit to retry.".into())
                 }
             };
+            let predicts_error = job.predicts_error;
             self.job = None;
             self.scroll = u16::MAX;
             match result {
@@ -282,7 +288,15 @@ impl App<'_> {
                     self.draft.cancel_pending();
                     self.feedback.clear();
                 }
-                Err(msg) => self.feedback = msg,
+                Err(msg) => {
+                    let answer = if predicts_error {
+                        "Doesn’t compile".into()
+                    } else {
+                        self.draft.text()
+                    };
+                    self.last_miss = Some((answer, msg.clone()));
+                    self.feedback = msg;
+                }
             }
         }
         Ok(())
@@ -295,6 +309,19 @@ impl App<'_> {
         let ctrl = k.modifiers.contains(M::CONTROL);
         if ctrl && k.code == K::Char('c') {
             return Ok(false);
+        }
+        self.tutor_error = None;
+        let solved_shortcut = self.screen == Screen::Study
+            && self.current().pending
+            && k.code == K::Char('c')
+            && k.modifiers.is_empty();
+        if solved_shortcut || (k.code == K::Char('t') && k.modifiers == M::CONTROL) {
+            let prompt = tutor::prompt(self);
+            Console::leave()?;
+            self.tutor_error = tutor::ask(prompt).err();
+            Console::enter()?;
+            terminal.clear()?;
+            return Ok(true);
         }
         match self.screen {
             Screen::Catalog | Screen::Outline => {
@@ -385,23 +412,6 @@ impl App<'_> {
                     match k.code {
                         K::Enter if k.modifiers.is_empty() => self.schedule(false)?,
                         K::Char('t') => self.schedule(true)?,
-                        K::Char('c') if k.modifiers.is_empty() => {
-                            Console::leave()?;
-                            let result = tutor::ask(
-                                self.course(),
-                                self.lesson(),
-                                self.card(),
-                                &self.draft.text(),
-                            );
-                            Console::enter()?;
-                            terminal.clear()?;
-                            if let Err(error) = result {
-                                self.feedback = error;
-                                self.scroll = u16::MAX;
-                            } else {
-                                self.feedback.clear();
-                            }
-                        }
                         _ => {}
                     }
                     return Ok(true);
@@ -470,6 +480,8 @@ fn session(courses: &[Course], store: &Store, demo: bool) -> Res<()> {
         draft: Buffer::default(),
         scroll: 0,
         feedback: String::new(),
+        last_miss: None,
+        tutor_error: None,
         job: None,
     };
     app.load()?;

@@ -27,3 +27,4 @@
 - Teach Rust Book concepts as sequences of small, independently reviewable examples. Pair working cases with a nearby counterexample or repair before asking learners to combine concepts.
 - At the daily pacing limit, let the learner explicitly start one selected, prerequisite-eligible lesson with n. Apply the usual limit again at the next new lesson.
 - On a solved card, c opens an optional interactive Codex session scoped to that exercise, with the learner’s accepted answer and the course explanation. Run it in a temporary directory with a read-only sandbox and return to the pending scheduling choice on exit.
+- Ctrl-T opens Codex on any screen. Active cards provide hints using the current draft and the latest failed submission with its diagnostic, even after edits. Catalog and outline views supply the selected course or lesson. Keep plain c as a shortcut on solved cards.

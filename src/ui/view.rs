@@ -231,7 +231,11 @@ fn help_lines(app: &App<'_>, width: usize) -> Vec<Line<'static>> {
             shortcuts.extend(["Ctrl-U/D scroll", "Esc normal/back/cancel", "Ctrl-C quit"]);
         }
     }
+    shortcuts.push("Ctrl-T ask Codex");
     let mut lines = Vec::new();
+    if let Some(error) = &app.tutor_error {
+        lines.push(Line::raw(error.clone()));
+    }
     let mut row = String::new();
     for shortcut in shortcuts {
         if !row.is_empty() && Line::raw(&row).width() + 3 + Line::raw(shortcut).width() > width {
