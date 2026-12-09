@@ -52,3 +52,22 @@ style = "dimmed cyan"
 ```
 
 Starship's default prompt includes custom modules. For a custom prompt layout, add `${custom.review}` to its format string.
+
+## Install with Nix
+
+From this checkout, run `nix run . -- demo` to try the packaged demo, or `nix profile install .` to install the CLI. The flake includes the Rust compiler, linker, and Node. It exposes packages for Apple Silicon macOS and x86-64 and ARM64 Linux.
+
+To use the overlay from another flake, declare this input (replace the path with your checkout location):
+
+```nix
+inputs.execute-rust.url = "path:/Users/dbalatero/code/execute-rust";
+```
+
+Add the overlay and package to a NixOS or nix-darwin module where `inputs` and `pkgs` are in scope:
+
+```nix
+nixpkgs.overlays = [ inputs.execute-rust.overlays.default ];
+environment.systemPackages = [ pkgs.execute-rust ];
+```
+
+For Home Manager, use `home.packages = [ pkgs.execute-rust ];` with the same overlay. A remote flake input can use `github:dbalatero/execute-rust` once the commits are pushed.

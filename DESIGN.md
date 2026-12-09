@@ -13,3 +13,4 @@
 - Open the two-card Rust demo directly with a fresh in-memory store. It uses the normal grading and review choices and never opens the learner's progress database.
 - Admit two new lesson starts per local calendar day across courses. Record starts with their first drafts atomically and grandfather existing lessons. Resumes, reviews, and reference browsing stay available at the limit.
 - Serve the Starship badge with a single indexed, read-only due-card query, returning an empty prompt segment when nothing is due or the database is busy.
+- Package the tutor as a Nix flake with a default app, package, and nixpkgs overlay. Include the grading toolchains so users can run both languages from the installed application.
