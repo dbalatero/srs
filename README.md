@@ -33,7 +33,7 @@ cargo run -- check-course courses/rust
 cargo run -- study courses/rust
 ```
 
-Each version 1 manifest has a stable course ID, language, title, and ordered lessons. Put prerequisites before the lessons that require them. Keep course, lesson, and card IDs stable across edits because together they identify saved progress. Each lesson has an introduction, reference link, and ordered cards. Define named snippets in `[lessons.setups]` and reference one via `use_setup` on a card. Its optional `setup` follows the shared snippet.
+Each version 1 manifest has a stable course ID, language, title, and ordered lessons. Put prerequisites before the lessons that require them. Keep course, lesson, and card IDs stable across edits because together they identify saved progress. A card’s optional `title` supplies its inline heading. Each lesson has an introduction, reference link, and ordered cards. Define named snippets in `[lessons.setups]` and reference one via `use_setup` on a card. Its optional `setup` follows the shared snippet.
 
 - **Prediction** cards contain a prompt, code, solution expression, and explanation. Each run evaluates the reference and the answer with independent setup. Rust answers use equality and debug formatting. JavaScript uses Node’s deep strict equality. Choose deterministic expressions. For an intentional Rust compilation failure, set `compile_error = true` and omit the solution.
 - **Repair** cards add `kind = "repair"` and `check`. Supply a failing starter in `code`, a working replacement in `solution`, and assertions in `check`. Rust uses the standard library and JavaScript checks can use Node’s strict assertion module as `assert`.

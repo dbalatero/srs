@@ -273,11 +273,8 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
                 history_end = lines.len();
             }
         }
-        lines.push(label(if c.kind == "repair" {
-            "Repair the code"
-        } else {
-            "Predict the value"
-        }));
+        let heading = c.title.as_deref().unwrap_or_else(|| c.instruction());
+        lines.push(Line::styled(format!("# {heading}"), strong(mocha::PEACH)));
         lines.extend(c.prompt.lines().map(|s| Line::raw(s.to_owned())));
         for code in [&c.setup, &c.code, &c.check] {
             if !code.trim().is_empty() {
@@ -314,10 +311,11 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         "Lesson reference".into()
     } else {
         format!(
-            "{}   ·   Question {} of {}",
+            "{}   ·   Question {} of {}   ·   {}",
             if app.review { "Review" } else { "Lesson" },
             app.question + 1,
-            app.lesson().cards.len()
+            app.lesson().cards.len(),
+            app.card().instruction()
         )
     };
     let inner = panel(&title).inner(regions[0]);

@@ -37,6 +37,7 @@ pub struct Lesson {
 #[serde(default, deny_unknown_fields)]
 pub struct Card {
     pub id: String,
+    pub title: Option<String>,
     pub kind: String,
     pub prompt: String,
     pub setup: String,
@@ -47,9 +48,19 @@ pub struct Card {
     pub explanation: String,
     pub compile_error: bool,
 }
+impl Card {
+    fn instruction(&self) -> &'static str {
+        if self.kind == "repair" {
+            "Repair the code"
+        } else {
+            "Predict the value"
+        }
+    }
+}
 impl Default for Card {
     fn default() -> Self {
         Self {
+            title: None,
             kind: "predict".into(),
             id: String::new(),
             prompt: String::new(),

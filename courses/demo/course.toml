@@ -5,12 +5,13 @@ lang = "rust"
 
 [[lessons]]
 id = "score"
-title = "What type is a score?"
+title = "Tuples and function signatures"
 intro = "A scoreboard stores the two teams’ points as a tuple. In Rust, score.0 reads the first field and score.1 reads the second. Progress in this demo disappears when you quit."
 reference = "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html"
 
 [[lessons.cards]]
 id = "predict"
+title = "Reading a scoreboard"
 prompt = "Is this game tied? Type the value of the comparison, then press Ctrl-S."
 setup = "let score = (2_u8, 3_u8);"
 code = "score.0 == score.1"
@@ -19,6 +20,7 @@ explanation = "The fields hold 2 and 3, so the comparison produces the boolean v
 
 [[lessons.cards]]
 id = "repair"
+title = "What type is a score?"
 kind = "repair"
 prompt = "Turn the comparison into a function. Its body already detects a tie. Fix the parameter and return types so callers can pass a pair of u8 scores and use the result as a condition."
 code = """

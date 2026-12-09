@@ -23,3 +23,4 @@
 - In interactive lessons, render preceding questions and their answers in muted Mocha gray so the current question has visual priority.
 - Reserve Ctrl-R for Vim redo. Use Ctrl-S as the sole submit shortcut. Separate the global shortcut help from the answer box with a blank row.
 - In the Solved panel, color the Enter key Mocha Green and the T key Mocha Peach. Render their action labels in regular white text.
+- Keep the lesson name beside the app badge. Give each question a descriptive inline heading in Mocha Peach above its prompt, with completed headings dimmed alongside their questions.
