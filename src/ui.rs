@@ -180,13 +180,16 @@ impl App<'_> {
         self.last_miss = None;
         self.feedback.clear();
         self.scroll = u16::MAX;
-        self.draft = Buffer::new(self.current().draft.clone().unwrap_or_else(|| {
-            if self.card().kind == "repair" {
-                self.card().code.clone()
-            } else {
-                String::new()
-            }
-        }));
+        self.draft = Buffer::new(
+            self.current().draft.clone().unwrap_or_else(|| {
+                if self.card().kind == "repair" {
+                    self.card().code.clone()
+                } else {
+                    String::new()
+                }
+            }),
+            &self.course().lang,
+        );
         if !self.current().pending {
             if self.review {
                 self.save()?;
@@ -429,7 +432,7 @@ impl App<'_> {
                         terminal.clear()?;
                         match result {
                             Ok(value) => {
-                                self.draft = Buffer::new(value);
+                                self.draft = Buffer::new(value, &self.course().lang);
                                 self.save()?;
                                 self.submit(false);
                             }
@@ -477,7 +480,7 @@ fn session(courses: &[Course], store: &Store, demo: bool) -> Res<()> {
         selection: 0,
         starts_remaining: store.starts_remaining()?,
         review: false,
-        draft: Buffer::default(),
+        draft: Buffer::new(String::new(), &courses[0].lang),
         scroll: 0,
         feedback: String::new(),
         last_miss: None,

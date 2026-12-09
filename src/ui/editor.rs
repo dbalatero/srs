@@ -67,6 +67,7 @@ use std::time::{Duration, Instant};
 pub struct Buffer {
     state: EditorState,
     events: EditorEventHandler,
+    parser: tree_sitter::Parser,
     // Hold incomplete Normal-mode chords outside the engine so Esc and app
     // shortcuts can cancel them without accidentally executing a partial command.
     prefix: String,
@@ -75,19 +76,24 @@ pub struct Buffer {
     last_j: Option<(Instant, EditorState)>,
 }
 
-impl Default for Buffer {
-    fn default() -> Self {
-        Self::new(String::new())
-    }
-}
 impl Buffer {
-    pub fn new(value: String) -> Self {
+    pub fn new(value: String, lang: &str) -> Self {
+        let language = match lang {
+            "rust" => tree_sitter_rust::LANGUAGE,
+            "javascript" => tree_sitter_javascript::LANGUAGE,
+            _ => unreachable!("course language validated when loading"),
+        };
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&language.into())
+            .expect("compatible bundled grammar");
         let mut state = EditorState::new(Lines::from(&value));
         state.execute(SwitchMode(EditorMode::Insert));
         state.cursor.row = state.lines.len().saturating_sub(1);
         state.cursor.col = state.lines.len_col(state.cursor.row).unwrap_or(0);
         Self {
             state,
+            parser,
             events: EditorEventHandler::vim_mode(),
             prefix: String::new(),
             count: None,
@@ -282,7 +288,19 @@ impl Buffer {
             .iter()
             .take_while(|&&c| matches!(c, ' ' | '\t'))
             .collect();
-        let opens_block = left.iter().rev().find(|&&c| !matches!(c, ' ' | '\t')) == Some(&'{');
+        let prefix = left.iter().collect::<String>();
+        let prefix = prefix.trim_end_matches([' ', '\t']);
+        let opens_block = prefix.ends_with('{') && {
+            // Tree-sitter columns count UTF-8 bytes, while edtui columns count characters.
+            let start = tree_sitter::Point::new(cursor.row, prefix.len() - 1);
+            let end = tree_sitter::Point::new(cursor.row, prefix.len());
+            let source = self.text();
+            self.parser.parse(source, None).is_some_and(|tree| {
+                tree.root_node()
+                    .descendant_for_point_range(start, end)
+                    .is_some_and(|node| matches!(node.kind(), "{" | "${"))
+            })
+        };
         let between_braces = opens_block && right.first() == Some(&'}');
 
         self.state.execute(LineBreak(1));
@@ -364,7 +382,7 @@ mod tests {
         KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE)
     }
     fn normal(text: &str) -> Buffer {
-        let mut b = Buffer::new(text.into());
+        let mut b = Buffer::new(text.into(), "rust");
         b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         b.state.cursor = edtui::Index2::new(0, 0);
         b
@@ -383,7 +401,7 @@ mod tests {
             ("if ready {", "", "if ready {\n    X"),
             ("\tif β {", "};", "\tif β {\n\t\tX\n\t};"),
         ] {
-            let mut b = Buffer::new(format!("{left}{right}"));
+            let mut b = Buffer::new(format!("{left}{right}"), "rust");
             b.state.cursor.col = left.chars().count();
             b.key(enter);
             b.key(char_key('X'));
@@ -391,6 +409,29 @@ mod tests {
             b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
             keys(&mut b, "u");
             assert_eq!(b.text(), format!("{left}{right}"));
+        }
+    }
+
+    #[test]
+    fn brace_indentation_uses_the_course_grammar() {
+        for (lang, left, right, inserted) in [
+            ("rust", "// {", "}", "\n"),
+            ("rust", "/* comment\n{", "} */", "\n"),
+            ("rust", "let s = r#\"猫{", "}\"#;", "\n"),
+            ("javascript", "const s = '猫{", "}';", "\n"),
+            ("javascript", "const re = /[{", "}]/;", "\n"),
+            ("javascript", "const s = `value {", "}`;", "\n"),
+            ("javascript", "const s = `value ${", "}`;", "\n    \n"),
+            ("javascript", "const f = () => {", "", "\n    "),
+        ] {
+            let mut b = Buffer::new(format!("{left}{right}"), lang);
+            b.state.cursor.col = left.lines().last().unwrap().chars().count();
+            b.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+            assert_eq!(
+                b.text(),
+                format!("{left}{inserted}{right}"),
+                "{lang}: {left}"
+            );
         }
     }
 
@@ -411,7 +452,7 @@ mod tests {
     }
     #[test]
     fn bracketed_paste_and_jk_preserve_literal_text() {
-        let mut b = Buffer::new("α".into());
+        let mut b = Buffer::new("α".into(), "rust");
         b.paste("jk\n\tλ");
         assert_eq!(b.text(), "αjk\n\tλ");
         let now = Instant::now();
