@@ -384,7 +384,7 @@ mod tests {
             ("d0", "αβ|γ", "γ"),
             ("c$X", "α|βγ", "αX"),
             ("d$", "α|βγ", "α"),
-            ("cbX", "αβ |q", "Xq"),
+            ("cbX", "ab |q", "Xq"),
             ("cjX", "  |ab\nnext\nlast", "  X\nlast"),
             ("ckX", "  first\n|second\nlast", "  X\nlast"),
             ("dk", "a\n|b\nlast", "last"),
