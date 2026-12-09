@@ -11,6 +11,7 @@
 # Version control
 
 - Commit code and its documentation as you go, at coherent, tested checkpoints. Keep unrelated user changes out of each commit.
+- Run `git push` after every commit.
 
 # Course authoring
 
