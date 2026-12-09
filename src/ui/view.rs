@@ -212,41 +212,56 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
 fn help_lines(app: &App<'_>, width: usize) -> Vec<Line<'static>> {
     let mut shortcuts = Vec::new();
     match app.screen {
-        Screen::Catalog | Screen::Outline => {
-            shortcuts.extend(["↑/↓ select", "Enter open", "Esc back", "Ctrl-C quit"])
-        }
-        Screen::Read => shortcuts.extend(["Ctrl-U/D scroll", "Esc back"]),
+        Screen::Catalog | Screen::Outline => shortcuts.extend([
+            ("↑/↓", "select"),
+            ("Enter", "open"),
+            ("Esc", "back"),
+            ("Ctrl-C", "quit"),
+        ]),
+        Screen::Read => shortcuts.extend([("Ctrl-U/D", "scroll"), ("Esc", "back")]),
         Screen::Study if app.current().pending => shortcuts.extend([
-            "Enter continue",
-            "T review tomorrow",
-            "C ask Codex",
-            "Ctrl-U/D scroll",
-            "Esc back",
+            ("Enter", "continue"),
+            ("T", "review tomorrow"),
+            ("C", "ask Codex"),
+            ("Ctrl-U/D", "scroll"),
+            ("Esc", "back"),
         ]),
         Screen::Study => {
-            shortcuts.extend(["Ctrl-S run", "Ctrl-E editor", "Ctrl-G reveal"]);
+            shortcuts.extend([
+                ("Ctrl-S", "run"),
+                ("Ctrl-E", "editor"),
+                ("Ctrl-G", "reveal"),
+            ]);
             if app.can_predict_error() {
-                shortcuts.push("Ctrl-P doesn’t compile");
+                shortcuts.push(("Ctrl-P", "doesn’t compile"));
             }
-            shortcuts.extend(["Ctrl-U/D scroll", "Esc normal/back/cancel", "Ctrl-C quit"]);
+            shortcuts.extend([
+                ("Ctrl-U/D", "scroll"),
+                ("Esc", "normal/back/cancel"),
+                ("Ctrl-C", "quit"),
+            ]);
         }
     }
-    shortcuts.push("Ctrl-T ask Codex");
+    shortcuts.push(("Ctrl-T", "ask Codex"));
     let mut lines = Vec::new();
     if let Some(error) = &app.tutor_error {
         lines.push(Line::raw(error.clone()));
     }
-    let mut row = String::new();
-    for shortcut in shortcuts {
-        if !row.is_empty() && Line::raw(&row).width() + 3 + Line::raw(shortcut).width() > width {
-            lines.push(Line::raw(std::mem::take(&mut row)));
+    let mut row = Line::default();
+    for (key, action) in shortcuts {
+        let key = Span::styled(key, Style::default().fg(mocha::YELLOW));
+        let action = Span::raw(action);
+        if !row.spans.is_empty() && row.width() + 4 + key.width() + action.width() > width {
+            lines.push(std::mem::take(&mut row));
         }
-        if !row.is_empty() {
-            row.push_str("   ");
+        if !row.spans.is_empty() {
+            row.push_span("   ");
         }
-        row.push_str(shortcut);
+        row.push_span(key);
+        row.push_span(" ");
+        row.push_span(action);
     }
-    lines.push(Line::raw(row));
+    lines.push(row);
     lines
 }
 
