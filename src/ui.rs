@@ -8,8 +8,7 @@ use crate::{
 use crossterm::{
     event::{
         self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode as K, KeyEvent,
-        KeyEventKind, KeyModifiers as M, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags,
-        PushKeyboardEnhancementFlags,
+        KeyEventKind, KeyModifiers as M,
     },
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
@@ -36,18 +35,12 @@ struct Console;
 impl Console {
     fn enter() -> io::Result<()> {
         enable_raw_mode()?;
-        execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
-        )
+        execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste)
     }
     fn leave() -> io::Result<()> {
         disable_raw_mode()?;
         execute!(
             io::stdout(),
-            PopKeyboardEnhancementFlags,
             DisableBracketedPaste,
             LeaveAlternateScreen,
             crossterm::cursor::Show
@@ -380,7 +373,7 @@ impl App<'_> {
                     return Ok(true);
                 }
                 match k.code {
-                    K::Enter | K::Char('s') if ctrl => self.submit(false),
+                    K::Char('s') if k.modifiers == M::CONTROL => self.submit(false),
                     K::Char('p') if ctrl && self.can_predict_error() => self.submit(true),
                     K::Char('e') if ctrl => {
                         self.draft.cancel_pending();

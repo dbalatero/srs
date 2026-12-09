@@ -10,7 +10,7 @@ Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` afte
 
 From this checkout, run `cargo run --release --locked`. You'll need a Rust 2024 toolchain with a system linker. Install Node if you want to play the JavaScript lesson. Once the application is built, studying works offline.
 
-Use the arrow keys and Enter to open a course and an unlocked lesson. Type an expression for a prediction or edit the starter for a repair. Run with **Ctrl-Enter**, or use **Ctrl-S** if your terminal sends Ctrl-Enter as Enter. An equivalent expression counts, so you can answer with `(1 + 2, false)` when the result is `(3, false)`. Use **Ctrl-P** to predict a compilation error. **Ctrl-G** reveals the author’s answer. Ctrl-U and Ctrl-D scroll through the lesson and feedback.
+Use the arrow keys and Enter to open a course and an unlocked lesson. Type an expression for a prediction or edit the starter for a repair. Run with **Ctrl-S**. An equivalent expression counts, so you can answer with `(1 + 2, false)` when the result is `(3, false)`. Use **Ctrl-P** to predict a compilation error. **Ctrl-G** reveals the author’s answer. Ctrl-U and Ctrl-D scroll through the lesson and feedback.
 
 The answer box starts in Insert mode. Type **jk** within 400 ms to enter Normal mode. The editor uses `edtui` for motions, counts, operators, Visual selection, undo, and redo. For example, **ciw** changes a word and **ci(** changes the text inside parentheses. Use **u** to undo and **Ctrl-R** to redo in Normal mode. Paste inserts literal text, including `jk`.
 

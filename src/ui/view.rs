@@ -217,7 +217,7 @@ fn help_lines(app: &App<'_>, width: usize) -> Vec<Line<'static>> {
             "Esc back",
         ]),
         Screen::Study => {
-            shortcuts.extend(["Ctrl-Enter / Ctrl-S run", "Ctrl-E editor", "Ctrl-G reveal"]);
+            shortcuts.extend(["Ctrl-S run", "Ctrl-E editor", "Ctrl-G reveal"]);
             if app.can_predict_error() {
                 shortcuts.push("Ctrl-P doesn’t compile");
             }
