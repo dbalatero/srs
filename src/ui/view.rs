@@ -328,8 +328,10 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
     }
     let block = panel(if app.job.is_some() {
         "Running…"
+    } else if app.draft.normal {
+        "Your answer · NORMAL · i insert"
     } else {
-        "Your answer"
+        "Your answer · INSERT · jk normal"
     });
     let input = block.inner(regions[1]);
     let before = &app.draft.value[..app.draft.pos];

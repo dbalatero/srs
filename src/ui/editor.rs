@@ -56,13 +56,120 @@ fn answer(contents: &str) -> io::Result<String> {
 pub struct Buffer {
     pub value: String,
     pub pos: usize,
+    pub normal: bool,
+    pub last_j: Option<std::time::Instant>,
 }
 impl Buffer {
     pub fn new(value: String) -> Self {
         Self {
             pos: value.len(),
             value,
+            ..Self::default()
         }
+    }
+    /// Keep a normal-mode cursor on a character, or at the start of an empty line.
+    pub fn clamp_normal(&mut self) {
+        if self.normal
+            && self.char_here().is_none_or(|c| c == '\n')
+            && self.pos > 0
+            && !self.value[..self.pos].ends_with('\n')
+        {
+            self.left();
+        }
+    }
+    fn char_here(&self) -> Option<char> {
+        self.value[self.pos..].chars().next()
+    }
+
+    pub fn type_char(&mut self, key: char, now: std::time::Instant) {
+        let previous = self.last_j.take();
+        if key == 'k'
+            && previous
+                .is_some_and(|j| now.duration_since(j) <= std::time::Duration::from_millis(400))
+        {
+            self.backspace();
+            self.normal = true;
+            if self.pos > 0 && !self.value[..self.pos].ends_with('\n') {
+                self.left();
+            }
+        } else {
+            self.insert(&key.to_string());
+            if key == 'j' {
+                self.last_j = Some(now);
+            }
+        }
+    }
+
+    // Vim small-word motions distinguish identifier characters from punctuation.
+    fn word_class(c: char) -> u8 {
+        if c.is_whitespace() {
+            0
+        } else if c.is_alphanumeric() || c == '_' {
+            1
+        } else {
+            2
+        }
+    }
+    fn word_forward(&mut self) {
+        if let Some(c) = self.char_here() {
+            let class = Self::word_class(c);
+            while self
+                .char_here()
+                .is_some_and(|c| Self::word_class(c) == class)
+            {
+                self.right();
+            }
+            while self.char_here().is_some_and(char::is_whitespace) {
+                self.right();
+            }
+        }
+    }
+    fn word_back(&mut self) {
+        self.left();
+        while self.pos > 0 && self.char_here().is_some_and(char::is_whitespace) {
+            self.left();
+        }
+        let class = self.char_here().map(Self::word_class);
+        while self.value[..self.pos]
+            .chars()
+            .next_back()
+            .map(Self::word_class)
+            .is_some_and(|c| Some(c) == class)
+        {
+            self.left();
+        }
+    }
+
+    /// Returns true when the draft text changed.
+    pub fn normal_key(&mut self, key: char) -> bool {
+        match key {
+            'h' if !self.value[..self.pos].ends_with('\n') => self.left(),
+            'l' if self.char_here().is_some_and(|c| c != '\n') => self.right(),
+            'j' | 'k' => self.vertical(key == 'j'),
+            'w' => self.word_forward(),
+            'b' => self.word_back(),
+            '0' => self.home(),
+            '$' => self.end(),
+            'i' => self.normal = false,
+            'a' => {
+                if self.char_here().is_some_and(|c| c != '\n') {
+                    self.right();
+                }
+                self.normal = false;
+            }
+            'A' => {
+                self.end();
+                self.normal = false;
+            }
+            'x' if self.char_here().is_some_and(|c| c != '\n') => {
+                self.delete();
+                self.clamp_normal();
+                return true;
+            }
+            _ => {}
+        }
+        self.clamp_normal();
+        false
     }
     pub fn insert(&mut self, s: &str) {
         self.value.insert_str(self.pos, s);
@@ -128,6 +235,43 @@ impl Buffer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn jk_enters_normal_and_late_k_stays_literal() {
+        let mut b = Buffer::new("α".into());
+        let t = std::time::Instant::now();
+        b.type_char('j', t);
+        b.type_char('k', t + std::time::Duration::from_millis(60));
+        assert!(b.normal);
+        assert_eq!((&b.value, b.pos), (&"α".to_string(), 0));
+        b.normal_key('a');
+        b.type_char('j', t);
+        b.type_char('k', t + std::time::Duration::from_secs(1));
+        assert_eq!(b.value, "αjk");
+        assert!(!b.normal);
+    }
+
+    #[test]
+    fn motions_cross_words_and_keep_normal_cursor_within_lines() {
+        let mut b = Buffer::new("cat::名\nab".into());
+        b.normal = true;
+        b.pos = 0;
+        for (key, expected) in [
+            ('w', 3),
+            ('w', 5),
+            ('w', 9),
+            ('b', 5),
+            ('$', 5),
+            ('l', 5),
+            ('j', 10),
+            ('0', 9),
+            ('h', 9),
+        ] {
+            b.normal_key(key);
+            assert_eq!(b.pos, expected, "{key}");
+        }
+        assert!(b.normal_key('x'));
+        assert_eq!(b.value, "cat::名\nb");
+    }
     #[test]
     fn external_buffer_preserves_comments_and_unicode() {
         assert_eq!(

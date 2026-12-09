@@ -278,6 +278,9 @@ impl App<'_> {
     }
     fn key(&mut self, k: KeyEvent, terminal: &mut Term) -> Res<bool> {
         let ctrl = k.modifiers.contains(M::CONTROL);
+        if k.code != K::Char('k') || !k.modifiers.is_empty() {
+            self.draft.last_j = None;
+        }
         if ctrl && k.code == K::Char('c') {
             return Ok(false);
         }
@@ -393,6 +396,21 @@ impl App<'_> {
                             self.card().explanation
                         );
                     }
+                    _ if self.draft.normal => {
+                        let motion = match k.code {
+                            K::Left => Some('h'),
+                            K::Right => Some('l'),
+                            K::Up => Some('k'),
+                            K::Down => Some('j'),
+                            K::Home => Some('0'),
+                            K::End => Some('$'),
+                            K::Char(c) if !ctrl && !k.modifiers.contains(M::ALT) => Some(c),
+                            _ => None,
+                        };
+                        if motion.is_some_and(|c| self.draft.normal_key(c)) {
+                            self.changed()?;
+                        }
+                    }
                     K::Left => self.draft.left(),
                     K::Right => self.draft.right(),
                     K::Up => self.draft.vertical(false),
@@ -416,7 +434,7 @@ impl App<'_> {
                         self.changed()?;
                     }
                     K::Char(c) if !ctrl && !k.modifiers.contains(M::ALT) => {
-                        self.draft.insert(&c.to_string());
+                        self.draft.type_char(c, std::time::Instant::now());
                         self.changed()?;
                     }
                     _ => {}
@@ -485,6 +503,8 @@ fn session(courses: &[Course], store: &Store, demo: bool) -> Res<()> {
                     }
                 }
                 Event::Paste(text) if app.screen == Screen::Study && !app.current().pending => {
+                    app.draft.last_j = None;
+                    app.draft.normal = false;
                     app.draft.insert(&text);
                     app.changed()?;
                 }
