@@ -3,3 +3,11 @@
 - Any time we agree on a behavior that an agent should take, update this AGENTS.md file to record it.
 - Any time we agree on a design decision we should update the log in DESIGN.md.
 - Any time we refine an overall shape decisions, we should update README.md to describe what this does.
+
+# Keyboard shortcuts
+
+- Use shortcuts that are accessible on a laptop without holding Fn. Prefer letter-based shortcuts for TUI actions and show them in the relevant screen.
+
+# Version control
+
+- Commit code and its documentation as you go, at coherent, tested checkpoints. Keep unrelated user changes out of each commit.
