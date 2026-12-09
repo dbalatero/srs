@@ -167,6 +167,9 @@ impl App<'_> {
         Ok(())
     }
     fn open(&mut self, pos: Position) -> Res<()> {
+        self.open_with_pacing(pos, false)
+    }
+    fn open_with_pacing(&mut self, pos: Position, start_anyway: bool) -> Res<()> {
         (self.course, self.lesson, self.question) = pos;
         self.review = self.current().due.is_some();
         self.screen = Screen::Study;
@@ -187,9 +190,11 @@ impl App<'_> {
                 &self.lesson().id,
                 &self.card().id,
                 &self.draft.text(),
+                start_anyway,
             )? {
                 self.starts_remaining = 0;
                 self.outline();
+                self.selection = self.lesson + 1;
             }
         }
         Ok(())
@@ -203,6 +208,10 @@ impl App<'_> {
         } else {
             (0..self.course().lessons.len())
                 .find(|&i| self.unlocked(i) && !self.paced(i) && !self.complete(self.course, i))
+                .or_else(|| {
+                    (0..self.course().lessons.len())
+                        .find(|&i| self.unlocked(i) && !self.complete(self.course, i))
+                })
                 .unwrap_or(0)
                 + 1
         };
@@ -315,14 +324,18 @@ impl App<'_> {
                             self.open(p)?;
                         }
                     }
-                    K::Enter => {
+                    K::Enter | K::Char('n') if !catalog && self.selection > 0 => {
                         let l = self.selection - 1;
+                        let start_anyway = k.code == K::Char('n');
+                        if start_anyway && (!self.paced(l) || !k.modifiers.is_empty()) {
+                            return Ok(true);
+                        }
                         if self.unlocked(l) {
                             self.lesson = l;
                             if let Some(q) = (0..self.lesson().cards.len())
                                 .find(|&q| self.progress[&(self.course, l, q)].due.is_none())
                             {
-                                self.open((self.course, l, q))?;
+                                self.open_with_pacing((self.course, l, q), start_anyway)?;
                             } else {
                                 self.screen = Screen::Read;
                                 self.scroll = 0;

@@ -123,7 +123,10 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
         Span::styled(format!("  {title}"), strong(Color::Reset)),
     ])];
     if pause {
-        header.push(Line::styled("Two lessons started today. Take a break or revisit a lesson. New lessons open tomorrow.",Style::default().fg(Color::LightGreen)));
+        header.push(Line::styled(
+            "Daily lesson limit reached. Take a break, review, or choose one more lesson.",
+            Style::default().fg(Color::LightGreen),
+        ));
     }
     f.render_widget(
         Paragraph::new(header).wrap(Wrap { trim: false }),
@@ -175,7 +178,7 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
                         })
                         .collect();
                     let detail = if app.unlocked(l) && app.paced(l) {
-                        "   (tomorrow)".to_owned()
+                        "   (tomorrow · n to start now)".to_owned()
                     } else if app.unlocked(l) {
                         String::new()
                     } else {

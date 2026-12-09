@@ -25,3 +25,4 @@
 - In the Solved panel, color the Enter key Mocha Green and the T key Mocha Peach. Render their action labels in regular white text.
 - Keep the lesson name beside the app badge. Give each question a descriptive inline heading in Mocha Peach above its prompt, with completed headings dimmed alongside their questions.
 - Teach Rust Book concepts as sequences of small, independently reviewable examples. Pair working cases with a nearby counterexample or repair before asking learners to combine concepts.
+- At the daily pacing limit, let the learner explicitly start one selected, prerequisite-eligible lesson with n. Apply the usual limit again at the next new lesson.

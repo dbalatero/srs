@@ -27,19 +27,34 @@ impl Store {
         )
     }
 
-    pub fn start_or_resume(&self, c: &str, l: &str, q: &str, draft: &str) -> Result<bool> {
-        self.start_at(c, l, q, draft, now())
+    pub fn start_or_resume(
+        &self,
+        c: &str,
+        l: &str,
+        q: &str,
+        draft: &str,
+        start_anyway: bool,
+    ) -> Result<bool> {
+        self.start_at(c, l, q, draft, now(), start_anyway)
     }
 
-    fn start_at(&self, c: &str, l: &str, q: &str, draft: &str, at: i64) -> Result<bool> {
+    fn start_at(
+        &self,
+        c: &str,
+        l: &str,
+        q: &str,
+        draft: &str,
+        at: i64,
+        start_anyway: bool,
+    ) -> Result<bool> {
         let tx = self.0.unchecked_transaction()?;
         // A single write statement serializes the quota check with a competing terminal.
         tx.execute(
             "INSERT OR IGNORE INTO lesson_starts(course,lesson,local_day)
                     SELECT ?1,?2,DATE(?3,'unixepoch','localtime')
-                    WHERE (SELECT COUNT(*) FROM lesson_starts
+                    WHERE ?5 OR (SELECT COUNT(*) FROM lesson_starts
                            WHERE local_day=DATE(?3,'unixepoch','localtime')) < ?4",
-            params![c, l, at, DAILY_START_LIMIT],
+            params![c, l, at, DAILY_START_LIMIT, start_anyway],
         )?;
         let started: bool = tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM lesson_starts WHERE course=?1 AND lesson=?2)",
@@ -73,7 +88,7 @@ mod tests {
                 handles.push(scope.spawn(move || {
                     ready.wait();
                     store
-                        .start_at("rust", &i.to_string(), "card", "", 123456)
+                        .start_at("rust", &i.to_string(), "card", "", 123456, false)
                         .unwrap()
                 }));
             }
@@ -96,13 +111,16 @@ mod tests {
                 r.get(0)
             })?;
         let day = midnight - 1;
-        assert!(db.start_at("rust", "ownership", "q", "", day)?);
-        assert!(db.start_at("js", "arrays", "q", "", day)?);
-        assert!(!db.start_at("rust", "strings", "q", "", day)?);
+        assert!(db.start_at("rust", "ownership", "q", "", day, false)?);
+        assert!(db.start_at("js", "arrays", "q", "", day, false)?);
+        assert!(!db.start_at("rust", "strings", "q", "", day, false)?);
         assert!(db.get("rust", "strings", "q")?.draft.is_none());
-        assert!(db.start_at("legacy", "borrows", "q", "resumed", day)?);
-        assert!(db.start_at("js", "arrays", "q", "resume JS", day)?);
-        assert!(db.start_at("rust", "strings", "q", "", midnight)?);
+        assert!(db.start_at("legacy", "borrows", "q", "resumed", day, false)?);
+        assert!(db.start_at("js", "arrays", "q", "resume JS", day, false)?);
+        assert!(db.start_at("rust", "strings", "q", "", day, true)?);
+        assert!(db.start_at("rust", "strings", "q", "resumed", day, false)?);
+        assert!(!db.start_at("rust", "traits", "q", "", day, false)?);
+        assert!(db.start_at("rust", "traits", "q", "", midnight, false)?);
         Ok(())
     }
 }
