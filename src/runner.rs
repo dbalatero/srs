@@ -117,7 +117,7 @@ fn cache_dir() -> Result<PathBuf, String> {
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".cache")))
         .ok_or_else(|| runner_error("set HOME or XDG_CACHE_HOME"))?;
-    let dir = root.join("execute-rust").join("runner-v1");
+    let dir = root.join("srs").join("runner-v1");
     fs::create_dir_all(&dir).map_err(runner_error)?;
     Ok(dir)
 }
@@ -223,7 +223,7 @@ fn rust_grade(
         return Err("Edit the starter to pass its checks.".into());
     }
 
-    let marker = "execute-rust:checks-complete";
+    let marker = "srs:checks-complete";
     let compile = |prefix: String, suffix: String| -> Result<(), String> {
         let start = prefix.lines().count() + 1;
         fs::write(dir.join("exercise.rs"), format!("{prefix}{answer}{suffix}"))
@@ -291,7 +291,7 @@ fn js_grade(
     if predict_error || card.compile_error {
         return Err("Predict the JavaScript value or repair the code.".into());
     }
-    let marker = "execute-rust:checks-complete";
+    let marker = "srs:checks-complete";
     let header = "const assert = require('node:assert/strict');\n";
     let (prefix, suffix) = if card.kind == "repair" {
         (

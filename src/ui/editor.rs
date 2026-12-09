@@ -10,7 +10,7 @@ const MARKER: &str = "// --- Your answer below ---";
 
 pub fn edit(lang: &str, card: &Card, draft: &str) -> Result<String, String> {
     let mut file = tempfile::Builder::new()
-        .prefix("execute-rust-")
+        .prefix("srs-")
         .suffix(if lang == "rust" { ".rs" } else { ".js" })
         .tempfile()
         .map_err(|e| e.to_string())?;

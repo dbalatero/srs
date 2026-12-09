@@ -119,7 +119,7 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
         Screen::Study | Screen::Read => &app.lesson().title,
     };
     let mut header = vec![Line::from(vec![
-        Span::styled(" EXECUTE RUST ", strong(Color::Black).bg(ACCENT)),
+        Span::styled(" SRS ", strong(Color::Black).bg(ACCENT)),
         Span::styled(format!("  {title}"), strong(Color::Reset)),
     ])];
     if pause {

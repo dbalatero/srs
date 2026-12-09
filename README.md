@@ -1,4 +1,4 @@
-# Execute Rust
+# SRS
 
 Learn Rust in a terminal by predicting what short programs evaluate to and repairing code. The course starts with ownership and borrowing, then branches into collections, error handling, traits, iterators, concurrency, and other topics from [The Rust Programming Language](https://doc.rust-lang.org/book/). A small JavaScript course teaches array transformations using the same interface.
 
@@ -6,7 +6,7 @@ The Rust course has 112 cards across 14 lessons. Each lesson revisits a small ex
 
 ## Try a demo
 
-Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` after installation. You'll enter a two-question Rust lesson on reading a pair of scores and repairing a function signature. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
+Run `cargo run --locked -- demo` from this checkout, or `srs demo` after installation. You'll enter a two-question Rust lesson on reading a pair of scores and repairing a function signature. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
 
 ## Play
 
@@ -26,7 +26,7 @@ A miss keeps the card and your draft open for unlimited retries. After solving, 
 
 ## Local files
 
-Progress and review history live in `$XDG_DATA_HOME/execute-rust/progress.sqlite3`, defaulting to `~/.local/share/execute-rust/progress.sqlite3`. Back up this database to keep your history. Reference compilation checks use `$XDG_CACHE_HOME/execute-rust/`, defaulting to `~/.cache/execute-rust/`.
+Progress and review history live in `$XDG_DATA_HOME/srs/progress.sqlite3`, defaulting to `~/.local/share/srs/progress.sqlite3`. Back up this database to keep your history. Reference compilation checks use `$XDG_CACHE_HOME/srs/`, defaulting to `~/.cache/srs/`.
 
 ## Author a course
 
@@ -46,13 +46,13 @@ Courses and submissions execute as local programs with your account’s permissi
 
 ## Starship badge
 
-`execute-rust badge` prints a small ◌ when a review is due and stays silent otherwise. It checks the existing database read-only. With the binary on your PATH, add this to `~/.config/starship.toml`:
+`srs badge` prints a small ◌ when a review is due and stays silent otherwise. It checks the existing database read-only. With the binary on your PATH, add this to `~/.config/starship.toml`:
 
 ```toml
 [custom.review]
 when = true
 shell = ["sh"]
-command = "exec execute-rust badge"
+command = "exec srs badge"
 format = "([$output]($style) )"
 style = "dimmed cyan"
 ```
@@ -66,14 +66,14 @@ From this checkout, run `nix run . -- demo` to try the packaged demo, or `nix pr
 To use the overlay from another flake, declare this input (replace the path with your checkout location):
 
 ```nix
-inputs.execute-rust.url = "path:/Users/dbalatero/code/execute-rust";
+inputs.srs.url = "path:/Users/dbalatero/code/srs";
 ```
 
 Add the overlay and package to a NixOS or nix-darwin module where `inputs` and `pkgs` are in scope:
 
 ```nix
-nixpkgs.overlays = [ inputs.execute-rust.overlays.default ];
-environment.systemPackages = [ pkgs.execute-rust ];
+nixpkgs.overlays = [ inputs.srs.overlays.default ];
+environment.systemPackages = [ pkgs.srs ];
 ```
 
-For Home Manager, use `home.packages = [ pkgs.execute-rust ];` with the same overlay. A remote flake input can use `github:dbalatero/execute-rust` once the commits are pushed.
+For Home Manager, use `home.packages = [ pkgs.srs ];` with the same overlay. A remote flake input can use `github:dbalatero/srs` once the commits are pushed.

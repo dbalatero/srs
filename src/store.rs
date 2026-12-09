@@ -44,7 +44,7 @@ fn data_dir(xdg: Option<OsString>, home: Option<OsString>) -> std::io::Result<Pa
                 .filter(|p| p.is_absolute())
                 .map(|p| p.join(".local/share"))
         })
-        .map(|p| p.join("execute-rust"))
+        .map(|p| p.join("srs"))
         .ok_or_else(|| {
             std::io::Error::other(
                 "Set HOME or an absolute XDG_DATA_HOME to save your learning progress",
@@ -219,12 +219,12 @@ mod tests {
         for invalid in [None, Some("".into()), Some("relative".into())] {
             assert_eq!(
                 data_dir(invalid, home.clone()).unwrap(),
-                PathBuf::from("/users/me/.local/share/execute-rust")
+                PathBuf::from("/users/me/.local/share/srs")
             );
         }
         assert_eq!(
             data_dir(Some("/study".into()), None).unwrap(),
-            PathBuf::from("/study/execute-rust")
+            PathBuf::from("/study/srs")
         );
     }
 }

@@ -184,6 +184,6 @@ fn main() -> Result<(), Box<dyn Error>> {
                 ui::run(&[c], &mut store::Store::open()?)
             }
         }
-        _ => Err("usage: execute-rust [demo | badge | check-course [path] | study <path>]".into()),
+        _ => Err("usage: srs [demo | badge | check-course [path] | study <path>]".into()),
     }
 }

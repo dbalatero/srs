@@ -15,7 +15,7 @@
       package =
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
-          pname = "execute-rust";
+          pname = "srs";
           version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
           src = pkgs.lib.fileset.toSource {
             root = ./.;
@@ -30,27 +30,27 @@
           nativeBuildInputs = [ pkgs.makeWrapper ];
           nativeCheckInputs = [ pkgs.nodejs ];
           postInstall = ''
-            wrapProgram "$out/bin/execute-rust" \
+            wrapProgram "$out/bin/srs" \
               --prefix PATH : "${pkgs.lib.makeBinPath [ pkgs.rustc pkgs.stdenv.cc pkgs.nodejs ]}"
           '';
           meta = {
             description = "Terminal-based spaced review for programming";
-            mainProgram = "execute-rust";
+            mainProgram = "srs";
             platforms = systems;
           };
         };
     in
     {
       packages = eachSystem (system: {
-        execute-rust = package nixpkgs.legacyPackages.${system};
-        default = self.packages.${system}.execute-rust;
+        srs = package nixpkgs.legacyPackages.${system};
+        default = self.packages.${system}.srs;
       });
       apps = eachSystem (system: {
         default = {
           type = "app";
-          program = "${self.packages.${system}.execute-rust}/bin/execute-rust";
+          program = "${self.packages.${system}.srs}/bin/srs";
         };
       });
-      overlays.default = final: _: { execute-rust = package final; };
+      overlays.default = final: _: { srs = package final; };
     };
 }
