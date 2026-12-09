@@ -219,6 +219,7 @@ fn help_lines(app: &App<'_>, width: usize) -> Vec<Line<'static>> {
         Screen::Study if app.current().pending => shortcuts.extend([
             "Enter continue",
             "T review tomorrow",
+            "C ask Codex",
             "Ctrl-U/D scroll",
             "Esc back",
         ]),

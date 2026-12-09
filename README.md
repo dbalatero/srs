@@ -18,6 +18,8 @@ The answer box starts in Insert mode. Type **jk** within 400 ms to enter Normal 
 
 **Ctrl-E** opens the current draft in `$EDITOR` (`vi` by default). The prompt and example appear as comments. Keep the answer marker, edit below it, then save and exit to submit. Esc cancels an active run, exits an editing mode, or returns to the course from idle Normal mode. Ctrl-C exits.
 
+Once you solve a card, press **c** to ask Codex why the example works. This opens your installed `codex` CLI with the current exercise, your answer, and the course explanation. Ask follow-up questions, then use `/quit` to return to the same card and choose its review interval. The shortcut requires `codex` on your PATH and uses your usual Codex login.
+
 The tutor suggests a pause after two new lessons each local calendar day across all courses. To keep going, highlight an available lesson marked **tomorrow** and press **n** to start it now. Each additional start is a separate choice. You can always resume a started lesson, review due questions, or browse a completed lesson. New starts unlock at local midnight.
 
 A miss keeps the card and your draft open for unlimited retries. After solving, press Enter for the displayed interval or T to review tomorrow. Returning to a completed lesson opens a reference view. Quitting with an unfinished card or a pending scheduling choice saves your place.

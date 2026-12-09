@@ -1,4 +1,5 @@
 mod editor;
+mod tutor;
 mod view;
 
 use crate::{
@@ -384,6 +385,23 @@ impl App<'_> {
                     match k.code {
                         K::Enter if k.modifiers.is_empty() => self.schedule(false)?,
                         K::Char('t') => self.schedule(true)?,
+                        K::Char('c') if k.modifiers.is_empty() => {
+                            Console::leave()?;
+                            let result = tutor::ask(
+                                self.course(),
+                                self.lesson(),
+                                self.card(),
+                                &self.draft.text(),
+                            );
+                            Console::enter()?;
+                            terminal.clear()?;
+                            if let Err(error) = result {
+                                self.feedback = error;
+                                self.scroll = u16::MAX;
+                            } else {
+                                self.feedback.clear();
+                            }
+                        }
                         _ => {}
                     }
                     return Ok(true);
