@@ -377,12 +377,19 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         return;
     }
     if pending {
+        let days = app.current().next_days();
         f.render_widget(
-            Paragraph::new(format!(
-                "Enter  Continue in {} day(s)     T  Review tomorrow",
-                app.current().next_days()
-            ))
-            .style(strong(Color::LightGreen))
+            Paragraph::new(Line::from(vec![
+                Span::styled("Enter", strong(mocha::GREEN)),
+                Span::raw(format!(
+                    "  Continue in {} {}     ",
+                    days,
+                    if days == 1 { "day" } else { "days" }
+                )),
+                Span::styled("T", strong(mocha::PEACH)),
+                Span::raw("  Review tomorrow"),
+            ]))
+            .style(Style::default().fg(Color::White))
             .block(panel("Solved")),
             regions[1],
         );
