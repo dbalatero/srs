@@ -11,3 +11,7 @@
 # Version control
 
 - Commit code and its documentation as you go, at coherent, tested checkpoints. Keep unrelated user changes out of each commit.
+
+# Course authoring
+
+- Make the requested repair exercise the concept the lesson teaches. For a lesson on Rust functions, have learners reason about parameters, return types, or how callers use the function.
