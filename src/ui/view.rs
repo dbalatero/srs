@@ -174,9 +174,9 @@ pub(super) fn draw(f: &mut Frame, app: &mut App<'_>) {
                                 .map(|(_, x)| x.title.as_str())
                         })
                         .collect();
-                    let detail = if unmet.is_empty() && app.paced(l) {
+                    let detail = if app.unlocked(l) && app.paced(l) {
                         "   (tomorrow)".to_owned()
-                    } else if unmet.is_empty() {
+                    } else if app.unlocked(l) {
                         String::new()
                     } else {
                         format!("   (requires {})", unmet.join(", "))
@@ -266,6 +266,10 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
     let mut anchor = 0;
     let mut history_end = 0;
     for i in first..=last {
+        if !read && i < last && app.progress[&(app.course, app.lesson, i)].due.is_none() {
+            // A course update can insert an unseen question before a saved draft.
+            continue;
+        }
         let c = &app.lesson().cards[i];
         if i == last && i > 0 {
             anchor = lines.len();

@@ -110,21 +110,24 @@ impl App<'_> {
     fn complete(&self, c: usize, l: usize) -> bool {
         (0..self.courses[c].lessons[l].cards.len()).all(|q| self.progress[&(c, l, q)].due.is_some())
     }
+    fn started(&self, l: usize) -> bool {
+        (0..self.course().lessons[l].cards.len()).any(|q| {
+            let progress = &self.progress[&(self.course, l, q)];
+            progress.draft.is_some() || progress.due.is_some()
+        })
+    }
     fn paced(&self, l: usize) -> bool {
-        self.starts_remaining == 0
-            && (0..self.course().lessons[l].cards.len()).all(|q| {
-                let progress = &self.progress[&(self.course, l, q)];
-                progress.draft.is_none() && progress.due.is_none()
-            })
+        self.starts_remaining == 0 && !self.started(l)
     }
     fn unlocked(&self, l: usize) -> bool {
-        self.course().lessons[l].requires.iter().all(|id| {
-            self.course()
-                .lessons
-                .iter()
-                .enumerate()
-                .any(|(i, x)| x.id == *id && self.complete(self.course, i))
-        })
+        self.started(l)
+            || self.course().lessons[l].requires.iter().all(|id| {
+                self.course()
+                    .lessons
+                    .iter()
+                    .enumerate()
+                    .any(|(i, x)| x.id == *id && self.complete(self.course, i))
+            })
     }
     fn due(&self, c: usize) -> Vec<Position> {
         let mut cards: Vec<_> = self
