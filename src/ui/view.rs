@@ -34,6 +34,7 @@ mod mocha {
     pub(super) const BLUE: Color = Color::Rgb(137, 180, 250);
     pub(super) const SKY: Color = Color::Rgb(137, 220, 235);
     pub(super) const TEXT: Color = Color::Rgb(205, 214, 244);
+    pub(super) const OVERLAY_1: Color = Color::Rgb(127, 132, 156);
     pub(super) const OVERLAY_2: Color = Color::Rgb(147, 153, 178);
 }
 
@@ -236,10 +237,14 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
     };
     let first = if !read && app.review { last } else { 0 };
     let mut anchor = 0;
+    let mut history_end = 0;
     for i in first..=last {
         let c = &app.lesson().cards[i];
         if i == last && i > 0 {
             anchor = lines.len();
+            if !read && i > first {
+                history_end = lines.len();
+            }
         }
         lines.push(label(if c.kind == "repair" {
             "Repair the code"
@@ -300,7 +305,11 @@ fn study(f: &mut Frame, app: &mut App<'_>, area: Rect) {
         let mut row = Vec::new();
         let mut size = 0;
         for span in line.spans {
-            let style = line.style.patch(span.style);
+            let style = if i < history_end {
+                Style::default().fg(mocha::OVERLAY_1)
+            } else {
+                line.style.patch(span.style)
+            };
             let mut chunk = String::new();
             for word in span.content.split_inclusive(char::is_whitespace) {
                 let len = Line::raw(word).width();

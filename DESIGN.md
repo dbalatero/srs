@@ -20,3 +20,4 @@
 - Use Catppuccin Mocha truecolor syntax highlighting for course code and the inline editor.
 - Show the Vim mode as a square bracketed badge in the answer header, with Mocha Blue for Normal and Green for Insert.
 - Bottom-align short study questions above the answer box. Longer questions fill the panel and scroll from the active step.
+- In interactive lessons, render preceding questions and their answers in muted Mocha gray so the current question has visual priority.
