@@ -31,3 +31,4 @@
 - In the shortcut footer, use Mocha Yellow for key combinations and the existing neutral color for action descriptions.
 - Use SRS as the application name and header, and `srs` for the CLI, Nix package, and XDG application directories.
 - Host the Homebrew tap in the application repository. Build from `main` and keep Rust and Node as runtime dependencies for grading.
+- Indent Insert-mode Enter from the text at the cursor. Add four spaces after an opening brace, or a tab when continuing tab indentation. Between adjacent braces, align the closing brace with the original line.

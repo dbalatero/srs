@@ -267,6 +267,43 @@ impl Buffer {
     pub fn key(&mut self, key: KeyEvent) -> bool {
         self.key_at(key, Instant::now())
     }
+
+    fn indented_newline(&mut self) {
+        let cursor = self.state.cursor;
+        let line = self
+            .state
+            .lines
+            .iter_row()
+            .nth(cursor.row)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let (left, right) = line.split_at(cursor.col.min(line.len()));
+        let indent: String = left
+            .iter()
+            .take_while(|&&c| matches!(c, ' ' | '\t'))
+            .collect();
+        let opens_block = left.iter().rev().find(|&&c| !matches!(c, ' ' | '\t')) == Some(&'{');
+        let between_braces = opens_block && right.first() == Some(&'}');
+
+        self.state.execute(LineBreak(1));
+        for c in indent.chars() {
+            self.state.execute(InsertChar(c));
+        }
+        if opens_block {
+            let unit = if indent.ends_with('\t') { "\t" } else { "    " };
+            for c in unit.chars() {
+                self.state.execute(InsertChar(c));
+            }
+        }
+        if between_braces {
+            let inside = self.state.cursor;
+            self.state.execute(LineBreak(1));
+            for c in indent.chars() {
+                self.state.execute(InsertChar(c));
+            }
+            self.state.cursor = inside;
+        }
+    }
     fn key_at(&mut self, key: KeyEvent, now: Instant) -> bool {
         let previous = self.last_j.take();
         let before = self.state.lines.clone();
@@ -282,6 +319,11 @@ impl Buffer {
             self.state = snapshot;
             self.events
                 .on_key_event(KeyInput::new(KeyCode::Esc), &mut self.state);
+        } else if self.state.mode == EditorMode::Insert
+            && key.code == KeyCode::Enter
+            && key.modifiers.is_empty()
+        {
+            self.indented_newline();
         } else if plain
             && let KeyCode::Char(c) = key.code
             && matches!(self.state.mode, EditorMode::Normal | EditorMode::Visual)
@@ -332,6 +374,26 @@ mod tests {
             b.key(char_key(c));
         }
     }
+    #[test]
+    fn enter_indents_at_the_insert_cursor() {
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+        for (left, right, expected) in [
+            ("", "", "\nX"),
+            ("    let ", "x = 1;", "    let \n    Xx = 1;"),
+            ("if ready {", "", "if ready {\n    X"),
+            ("\tif β {", "};", "\tif β {\n\t\tX\n\t};"),
+        ] {
+            let mut b = Buffer::new(format!("{left}{right}"));
+            b.state.cursor.col = left.chars().count();
+            b.key(enter);
+            b.key(char_key('X'));
+            assert_eq!(b.text(), expected);
+            b.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+            keys(&mut b, "u");
+            assert_eq!(b.text(), format!("{left}{right}"));
+        }
+    }
+
     #[test]
     fn text_objects_undo_redo_and_unicode() {
         let mut b = normal("sum(β + 2)");
