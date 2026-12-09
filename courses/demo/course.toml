@@ -5,23 +5,31 @@ lang = "rust"
 
 [[lessons]]
 id = "score"
-title = "Keep score"
-intro = "Try both kinds of exercise. Progress in this demo disappears when you quit. In Rust, a block evaluates to its last expression."
+title = "What type is a score?"
+intro = "A scoreboard stores the two teams’ points as a tuple. In Rust, score.0 reads the first field and score.1 reads the second. Progress in this demo disappears when you quit."
 reference = "https://doc.rust-lang.org/book/ch03-03-how-functions-work.html"
 
 [[lessons.cards]]
 id = "predict"
-prompt = "You start with two points and earn one more. What is the final score? Type your prediction, then press Ctrl-R."
-setup = "let score = 2;"
-code = "score + 1"
-solution = "3"
-explanation = "The final expression adds one to two. Either 3 or an expression like 2 + 1 works."
+prompt = "Is this game tied? Type the value of the comparison, then press Ctrl-R."
+setup = "let score = (2_u8, 3_u8);"
+code = "score.0 == score.1"
+solution = "false"
+explanation = "The fields hold 2 and 3, so the comparison produces the boolean value false. The u8 suffix gives each field an unsigned 8-bit integer type."
 
 [[lessons.cards]]
 id = "repair"
 kind = "repair"
-prompt = "A win should add one point. Change the function so the checks pass."
-code = "fn win(score: i32) -> i32 {\n    score - 1\n}"
-solution = "fn win(score: i32) -> i32 {\n    score + 1\n}"
-check = "assert_eq!(win(2), 3);\nassert_eq!(win(0), 1);"
-explanation = "The function returns the value of score + 1. You can restart the demo any time to try another answer."
+prompt = "Turn the comparison into a function. Its body already detects a tie. Fix the parameter and return types so callers can pass a pair of u8 scores and use the result as a condition."
+code = """
+fn is_tied(score: u8) -> u8 {
+    score.0 == score.1
+}"""
+solution = """
+fn is_tied(score: (u8, u8)) -> bool {
+    score.0 == score.1
+}"""
+check = """
+assert!(is_tied((2_u8, 2_u8)));
+assert!(!is_tied((2_u8, 3_u8)));"""
+explanation = "The caller passes one argument with two fields, so the parameter type is (u8, u8). The final expression compares those fields and returns a bool."

@@ -4,7 +4,7 @@ Learn Rust in a terminal by predicting what short programs evaluate to and repai
 
 ## Try a demo
 
-Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` after installation. You'll enter a two-question Rust lesson on adding a point to a score. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
+Run `cargo run --locked -- demo` from this checkout, or `execute-rust demo` after installation. You'll enter a two-question Rust lesson on reading a pair of scores and repairing a function signature. Demo progress lives in memory. Press Ctrl-C to leave and run the command again for a fresh session.
 
 ## Play
 

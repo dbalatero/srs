@@ -15,3 +15,4 @@
 - Serve the Starship badge with a single indexed, read-only due-card query, returning an empty prompt segment when nothing is due or the database is busy.
 - Package the tutor as a Nix flake with a default app, package, and nixpkgs overlay. Include the grading toolchains so users can run both languages from the installed application.
 - Provide a small Vim-style Normal mode inside the existing multiline answer buffer. A quick jk enters Normal mode, the panel shows the mode, and app-level shortcuts remain available.
+- Pair demo predictions with repairs that reuse the same concept. The functions demo moves from evaluating a tuple comparison to declaring the input and output types of that comparison.
